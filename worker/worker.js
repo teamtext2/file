@@ -1,0 +1,936 @@
+/**
+ * Spac2 File Worker (file.spac2.com)
+ * - Shared Spac2 JWT Authentication (compatible with sever.spac2.com)
+ * - Mandatory AES-256-GCM Encryption before storing to R2
+ * - Per-User HKDF-SHA256 Key Wrapping stored in Cloudflare D1
+ * - 3-Hour Expiring Share Links for Files & Folders
+ * - User Notifications Feed
+ */
+
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+
+const DEFAULT_SHARE_TTL_SEC = 10800; // 3 hours
+const DEFAULT_MAX_FILE_BYTES = 52428800; // 50 MB
+
+let schemaInitPromise = null;
+
+async function ensureSchema(env) {
+  if (!env.DB) throw new Error("Missing D1 binding `DB`");
+  if (!schemaInitPromise) {
+    schemaInitPromise = env.DB.batch([
+      env.DB.prepare(`CREATE TABLE IF NOT EXISTS file_user_keys (
+        user_id INTEGER PRIMARY KEY,
+        key_salt TEXT NOT NULL,
+        key_version INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      )`),
+      env.DB.prepare(`CREATE TABLE IF NOT EXISTS file_folders (
+        id TEXT PRIMARY KEY,
+        user_id INTEGER NOT NULL,
+        parent_id TEXT DEFAULT NULL,
+        name TEXT NOT NULL,
+        is_trashed INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        updated_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      )`),
+      env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_file_folders_user_parent ON file_folders(user_id, parent_id, is_trashed)`),
+      env.DB.prepare(`CREATE TABLE IF NOT EXISTS file_items (
+        id TEXT PRIMARY KEY,
+        user_id INTEGER NOT NULL,
+        folder_id TEXT DEFAULT NULL,
+        name TEXT NOT NULL,
+        mime_type TEXT NOT NULL DEFAULT 'application/octet-stream',
+        size_bytes INTEGER NOT NULL DEFAULT 0,
+        encrypted_size_bytes INTEGER NOT NULL DEFAULT 0,
+        r2_key TEXT NOT NULL UNIQUE,
+        wrapped_dek TEXT NOT NULL,
+        dek_iv TEXT NOT NULL,
+        file_iv TEXT NOT NULL,
+        sha256_plain TEXT NOT NULL,
+        is_starred INTEGER NOT NULL DEFAULT 0,
+        is_trashed INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        updated_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      )`),
+      env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_file_items_user_folder ON file_items(user_id, folder_id, is_trashed)`),
+      env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_file_items_user_starred ON file_items(user_id, is_starred, is_trashed)`),
+      env.DB.prepare(`CREATE TABLE IF NOT EXISTS file_shares (
+        token TEXT PRIMARY KEY,
+        user_id INTEGER NOT NULL,
+        target_type TEXT NOT NULL CHECK (target_type IN ('file', 'folder')),
+        target_id TEXT NOT NULL,
+        expires_at INTEGER NOT NULL,
+        created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      )`),
+      env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_file_shares_expires ON file_shares(expires_at)`),
+      env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_file_shares_user ON file_shares(user_id)`),
+      env.DB.prepare(`CREATE TABLE IF NOT EXISTS file_notifications (
+        id TEXT PRIMARY KEY,
+        user_id INTEGER NOT NULL,
+        title TEXT NOT NULL,
+        message TEXT NOT NULL,
+        type TEXT NOT NULL DEFAULT 'info',
+        is_read INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      )`),
+      env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_file_notifications_user ON file_notifications(user_id, is_read, created_at)`),
+    ]).catch((err) => {
+      schemaInitPromise = null;
+      throw err;
+    });
+  }
+  return schemaInitPromise;
+}
+
+function getCorsHeaders(request) {
+  const origin = request.headers.get("Origin");
+  const headers = new Headers({
+    "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization",
+    "Access-Control-Max-Age": "86400",
+    "X-Content-Type-Options": "nosniff",
+  });
+  if (origin) {
+    headers.set("Access-Control-Allow-Origin", origin);
+    headers.set("Access-Control-Allow-Credentials", "true");
+    headers.set("Vary", "Origin");
+  } else {
+    headers.set("Access-Control-Allow-Origin", "*");
+  }
+  return headers;
+}
+
+function jsonRes(request, data, status = 200, extra = {}) {
+  const headers = getCorsHeaders(request);
+  headers.set("Content-Type", "application/json; charset=utf-8");
+  headers.set("Cache-Control", "no-store");
+  for (const [k, v] of Object.entries(extra)) {
+    headers.set(k, String(v));
+  }
+  return new Response(JSON.stringify(data), { status, headers });
+}
+
+function errRes(request, status, error) {
+  return jsonRes(request, { ok: false, error }, status);
+}
+
+/* -------------------- Base64 / Hex / Timing-Safe Helpers -------------------- */
+function toB64Url(bytes) {
+  let bin = "";
+  const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  for (let i = 0; i < arr.length; i++) bin += String.fromCharCode(arr[i]);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function fromB64Url(str) {
+  const b64 = String(str).replace(/-/g, "+").replace(/_/g, "/");
+  const pad = b64 + "===".slice((b64.length + 3) % 4);
+  const bin = atob(pad);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function toHex(bytes) {
+  return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function timingSafeEqualStr(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+function randomToken(byteLen = 24) {
+  const bytes = crypto.getRandomValues(new Uint8Array(byteLen));
+  return toB64Url(bytes);
+}
+
+/* -------------------- Spac2 Shared Authentication -------------------- */
+function extractToken(request, url) {
+  const auth = request.headers.get("Authorization") || "";
+  if (auth.toLowerCase().startsWith("bearer ")) {
+    return auth.slice(7).trim();
+  }
+  const cookieHeader = request.headers.get("Cookie") || "";
+  for (const part of cookieHeader.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx === -1) continue;
+    if (part.slice(0, idx).trim() === "auth_token") {
+      try {
+        return decodeURIComponent(part.slice(idx + 1).trim());
+      } catch {
+        return part.slice(idx + 1).trim();
+      }
+    }
+  }
+  return (url.searchParams.get("token") || "").trim();
+}
+
+async function verifySpac2Jwt(env, token) {
+  if (!token) return null;
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  const secret = env.SPAC2_JWT_SECRET;
+  if (!secret) return null;
+
+  try {
+    const [hB64, pB64, sB64] = parts;
+    const header = JSON.parse(dec.decode(fromB64Url(hB64)));
+    if (header.alg !== "HS256") return null;
+
+    const key = await crypto.subtle.importKey(
+      "raw",
+      enc.encode(secret),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign"]
+    );
+    const sig = await crypto.subtle.sign("HMAC", key, enc.encode(`${hB64}.${pB64}`));
+    if (!timingSafeEqualStr(toB64Url(sig), sB64)) return null;
+
+    const payload = JSON.parse(dec.decode(fromB64Url(pB64)));
+    const now = Math.floor(Date.now() / 1000);
+    if (payload.exp && now > payload.exp) return null;
+    if (!payload.user_id) return null;
+
+    return {
+      user_id: Number(payload.user_id),
+      username: payload.username || "",
+      email: payload.email || "",
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function authenticateUser(request, env, url) {
+  const token = extractToken(request, url);
+  if (!token) return null;
+
+  const jwtUser = await verifySpac2Jwt(env, token);
+  if (jwtUser) return jwtUser;
+
+  // Fallback: verify directly with sever.spac2.com/api/profile
+  const authServer = (env.AUTH_SERVER_URL || "https://sever.spac2.com").replace(/\/+$/, "");
+  try {
+    const res = await fetch(`${authServer}/api/profile`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const u = data?.user || data;
+    const uid = Number(u?.user_id || u?.id || 0);
+    if (!uid) return null;
+    return {
+      user_id: uid,
+      username: u.username || "",
+      email: u.email || "",
+      avatar: u.avatar || "",
+      name: u.name || "",
+    };
+  } catch {
+    return null;
+  }
+}
+
+/* -------------------- AES-256-GCM + HKDF Key Management -------------------- */
+async function getOrCreateUserKek(env, userId) {
+  if (!env.FILE_MASTER_SECRET) {
+    throw new Error("FILE_MASTER_SECRET is not configured");
+  }
+
+  let row = await env.DB.prepare("SELECT key_salt FROM file_user_keys WHERE user_id = ?")
+    .bind(userId)
+    .first();
+
+  if (!row) {
+    const salt = toB64Url(crypto.getRandomValues(new Uint8Array(32)));
+    await env.DB.prepare(
+      "INSERT OR IGNORE INTO file_user_keys (user_id, key_salt, key_version) VALUES (?, ?, 1)"
+    )
+      .bind(userId, salt)
+      .run();
+    row = await env.DB.prepare("SELECT key_salt FROM file_user_keys WHERE user_id = ?")
+      .bind(userId)
+      .first();
+  }
+
+  const baseKey = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(env.FILE_MASTER_SECRET),
+    "HKDF",
+    false,
+    ["deriveKey"]
+  );
+
+  return crypto.subtle.deriveKey(
+    {
+      name: "HKDF",
+      hash: "SHA-256",
+      salt: fromB64Url(row.key_salt),
+      info: enc.encode(`spac2-file-kek-v1:${userId}`),
+    },
+    baseKey,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"]
+  );
+}
+
+async function encryptFileForR2(env, userId, fileId, plainBuffer) {
+  const kek = await getOrCreateUserKek(env, userId);
+
+  // Unique 256-bit DEK per file
+  const rawDek = crypto.getRandomValues(new Uint8Array(32));
+  const dekKey = await crypto.subtle.importKey(
+    "raw",
+    rawDek,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt"]
+  );
+
+  const fileIv = crypto.getRandomValues(new Uint8Array(12));
+  const aad = enc.encode(`${userId}:${fileId}`);
+  const ciphertext = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv: fileIv, additionalData: aad },
+    dekKey,
+    plainBuffer
+  );
+
+  // Wrap DEK with user's KEK for storage in D1
+  const dekIv = crypto.getRandomValues(new Uint8Array(12));
+  const wrappedDek = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv: dekIv, additionalData: aad },
+    kek,
+    rawDek
+  );
+
+  const digest = await crypto.subtle.digest("SHA-256", plainBuffer);
+
+  return {
+    ciphertext,
+    wrappedDek: toB64Url(wrappedDek),
+    dekIv: toB64Url(dekIv),
+    fileIv: toB64Url(fileIv),
+    sha256Plain: toHex(digest),
+  };
+}
+
+async function decryptFileFromR2(env, fileRow) {
+  const obj = await env.FILE_BUCKET.get(fileRow.r2_key);
+  if (!obj) return null;
+
+  const kek = await getOrCreateUserKek(env, fileRow.user_id);
+  const aad = enc.encode(`${fileRow.user_id}:${fileRow.id}`);
+
+  const rawDek = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: fromB64Url(fileRow.dek_iv), additionalData: aad },
+    kek,
+    fromB64Url(fileRow.wrapped_dek)
+  );
+
+  const dekKey = await crypto.subtle.importKey(
+    "raw",
+    rawDek,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["decrypt"]
+  );
+
+  const cipherBuffer = await obj.arrayBuffer();
+  return crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: fromB64Url(fileRow.file_iv), additionalData: aad },
+    dekKey,
+    cipherBuffer
+  );
+}
+
+/* -------------------- Notifications & Helpers -------------------- */
+async function addNotification(env, userId, title, message, type = "info") {
+  try {
+    await env.DB.prepare(
+      "INSERT INTO file_notifications (id, user_id, title, message, type) VALUES (?, ?, ?, ?, ?)"
+    )
+      .bind(crypto.randomUUID(), userId, title, message, type)
+      .run();
+  } catch {}
+}
+
+function sanitizeName(name, fallback = "Untitled") {
+  const cleaned = String(name || "")
+    .replace(/[\\/:*?"<>|\x00-\x1f]/g, "_")
+    .trim()
+    .slice(0, 180);
+  return cleaned || fallback;
+}
+
+async function getBreadcrumbs(env, userId, folderId) {
+  const crumbs = [];
+  let cur = folderId || null;
+  let guard = 0;
+  while (cur && guard < 25) {
+    const f = await env.DB.prepare(
+      "SELECT id, parent_id, name FROM file_folders WHERE id = ? AND user_id = ?"
+    )
+      .bind(cur, userId)
+      .first();
+    if (!f) break;
+    crumbs.unshift({ id: f.id, name: f.name });
+    cur = f.parent_id;
+    guard++;
+  }
+  return crumbs;
+}
+
+async function isFolderDescendant(env, userId, rootFolderId, targetFolderId) {
+  if (!targetFolderId) return false;
+  if (rootFolderId === targetFolderId) return true;
+  let cur = targetFolderId;
+  let guard = 0;
+  while (cur && guard < 30) {
+    if (cur === rootFolderId) return true;
+    const row = await env.DB.prepare(
+      "SELECT parent_id FROM file_folders WHERE id = ? AND user_id = ? AND is_trashed = 0"
+    )
+      .bind(cur, userId)
+      .first();
+    if (!row) return false;
+    cur = row.parent_id;
+    guard++;
+  }
+  return false;
+}
+
+async function deleteFolderRecursive(env, userId, folderId) {
+  const subFolders = await env.DB.prepare(
+    "SELECT id FROM file_folders WHERE user_id = ? AND parent_id = ?"
+  )
+    .bind(userId, folderId)
+    .all();
+
+  for (const sub of subFolders.results || []) {
+    await deleteFolderRecursive(env, userId, sub.id);
+  }
+
+  const files = await env.DB.prepare(
+    "SELECT id, r2_key FROM file_items WHERE user_id = ? AND folder_id = ?"
+  )
+    .bind(userId, folderId)
+    .all();
+
+  const keys = (files.results || []).map((f) => f.r2_key).filter(Boolean);
+  if (keys.length) {
+    await env.FILE_BUCKET.delete(keys);
+  }
+  await env.DB.prepare("DELETE FROM file_items WHERE user_id = ? AND folder_id = ?")
+    .bind(userId, folderId)
+    .run();
+  await env.DB.prepare("DELETE FROM file_shares WHERE user_id = ? AND target_type = 'folder' AND target_id = ?")
+    .bind(userId, folderId)
+    .run();
+  await env.DB.prepare("DELETE FROM file_folders WHERE user_id = ? AND id = ?")
+    .bind(userId, folderId)
+    .run();
+}
+
+/* -------------------- Main Router -------------------- */
+export default {
+  async fetch(request, env) {
+    if (request.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: getCorsHeaders(request) });
+    }
+
+    const url = new URL(request.url);
+    const path = url.pathname.replace(/\/+$/, "") || "/";
+    const method = request.method.toUpperCase();
+
+    try {
+      if (path === "/api/health" || path === "/") {
+        return jsonRes(request, {
+          ok: true,
+          service: "spac2-file-worker",
+          encryption: "AES-256-GCM + HKDF-SHA256",
+          shareTtlSeconds: Number(env.SHARE_TTL_SECONDS || DEFAULT_SHARE_TTL_SEC),
+        });
+      }
+
+      await ensureSchema(env);
+
+      // ---- Public Share Endpoints (no login required, strictly 3h expiry) ----
+      if (path.startsWith("/api/shares/") && method === "GET") {
+        const rest = path.slice("/api/shares/".length);
+        const isDownload = rest.endsWith("/download");
+        const token = decodeURIComponent(isDownload ? rest.slice(0, -"/download".length) : rest);
+        if (!token) return errRes(request, 400, "Missing share token");
+
+        const nowSec = Math.floor(Date.now() / 1000);
+        const share = await env.DB.prepare("SELECT * FROM file_shares WHERE token = ?")
+          .bind(token)
+          .first();
+
+        if (!share) return errRes(request, 404, "Share link not found");
+        if (nowSec >= Number(share.expires_at)) {
+          await env.DB.prepare("DELETE FROM file_shares WHERE token = ?").bind(token).run();
+          return errRes(request, 410, "Share link has expired (3-hour limit)");
+        }
+
+        if (!isDownload) {
+          if (share.target_type === "file") {
+            const file = await env.DB.prepare(
+              "SELECT id, name, mime_type, size_bytes, created_at FROM file_items WHERE id = ? AND user_id = ? AND is_trashed = 0"
+            )
+              .bind(share.target_id, share.user_id)
+              .first();
+            if (!file) return errRes(request, 404, "Shared file no longer exists");
+            return jsonRes(request, {
+              ok: true,
+              targetType: "file",
+              expiresAt: share.expires_at,
+              remainingSeconds: Number(share.expires_at) - nowSec,
+              file,
+            });
+          } else {
+            const folder = await env.DB.prepare(
+              "SELECT id, name, created_at FROM file_folders WHERE id = ? AND user_id = ? AND is_trashed = 0"
+            )
+              .bind(share.target_id, share.user_id)
+              .first();
+            if (!folder) return errRes(request, 404, "Shared folder no longer exists");
+
+            const subFolderId = url.searchParams.get("folderId") || share.target_id;
+            const allowed = await isFolderDescendant(env, share.user_id, share.target_id, subFolderId);
+            if (!allowed) return errRes(request, 403, "Folder outside share scope");
+
+            const folders = await env.DB.prepare(
+              "SELECT id, name, created_at FROM file_folders WHERE user_id = ? AND parent_id = ? AND is_trashed = 0 ORDER BY name ASC"
+            )
+              .bind(share.user_id, subFolderId)
+              .all();
+            const files = await env.DB.prepare(
+              "SELECT id, name, mime_type, size_bytes, created_at FROM file_items WHERE user_id = ? AND folder_id = ? AND is_trashed = 0 ORDER BY name ASC"
+            )
+              .bind(share.user_id, subFolderId)
+              .all();
+
+            return jsonRes(request, {
+              ok: true,
+              targetType: "folder",
+              rootFolder: folder,
+              currentFolderId: subFolderId,
+              expiresAt: share.expires_at,
+              remainingSeconds: Number(share.expires_at) - nowSec,
+              folders: folders.results || [],
+              files: files.results || [],
+            });
+          }
+        } else {
+          let fileRow = null;
+          if (share.target_type === "file") {
+            fileRow = await env.DB.prepare(
+              "SELECT * FROM file_items WHERE id = ? AND user_id = ? AND is_trashed = 0"
+            )
+              .bind(share.target_id, share.user_id)
+              .first();
+          } else {
+            const reqFileId = url.searchParams.get("fileId");
+            if (!reqFileId) return errRes(request, 400, "Missing fileId");
+            const candidate = await env.DB.prepare(
+              "SELECT * FROM file_items WHERE id = ? AND user_id = ? AND is_trashed = 0"
+            )
+              .bind(reqFileId, share.user_id)
+              .first();
+            if (candidate && (await isFolderDescendant(env, share.user_id, share.target_id, candidate.folder_id))) {
+              fileRow = candidate;
+            }
+          }
+
+          if (!fileRow) return errRes(request, 404, "Shared file not found");
+          const plain = await decryptFileFromR2(env, fileRow);
+          if (!plain) return errRes(request, 404, "Encrypted object missing in R2");
+
+          const headers = getCorsHeaders(request);
+          headers.set("Content-Type", fileRow.mime_type || "application/octet-stream");
+          headers.set("Content-Disposition", `attachment; filename*=UTF-8''${encodeURIComponent(fileRow.name)}`);
+          headers.set("Cache-Control", "no-store");
+          return new Response(plain, { status: 200, headers });
+        }
+      }
+
+      // ---- Protected User Routes ----
+      const user = await authenticateUser(request, env, url);
+      if (!user) return errRes(request, 401, "Unauthorized: Please sign in with Spac2");
+      const uid = user.user_id;
+
+      // GET /api/me
+      if (path === "/api/me" && method === "GET") {
+        const usage = await env.DB.prepare(
+          "SELECT COALESCE(SUM(size_bytes), 0) AS usedBytes, COUNT(*) AS fileCount FROM file_items WHERE user_id = ?"
+        )
+          .bind(uid)
+          .first();
+        const unread = await env.DB.prepare(
+          "SELECT COUNT(*) AS cnt FROM file_notifications WHERE user_id = ? AND is_read = 0"
+        )
+          .bind(uid)
+          .first();
+
+        return jsonRes(request, {
+          ok: true,
+          user,
+          storage: {
+            usedBytes: Number(usage?.usedBytes || 0),
+            fileCount: Number(usage?.fileCount || 0),
+          },
+          unreadNotifications: Number(unread?.cnt || 0),
+        });
+      }
+
+      // GET /api/items
+      if (path === "/api/items" && method === "GET") {
+        const view = url.searchParams.get("view") || "all";
+        const folderId = url.searchParams.get("folderId") || null;
+        const q = (url.searchParams.get("q") || "").trim().toLowerCase();
+
+        let folders = [];
+        let files = [];
+
+        if (q) {
+          const like = `%${q}%`;
+          const fRes = await env.DB.prepare(
+            "SELECT id, parent_id, name, is_trashed, created_at, updated_at FROM file_folders WHERE user_id = ? AND is_trashed = 0 AND LOWER(name) LIKE ? ORDER BY name ASC"
+          )
+            .bind(uid, like)
+            .all();
+          const iRes = await env.DB.prepare(
+            "SELECT id, folder_id, name, mime_type, size_bytes, sha256_plain, is_starred, is_trashed, created_at, updated_at FROM file_items WHERE user_id = ? AND is_trashed = 0 AND LOWER(name) LIKE ? ORDER BY updated_at DESC"
+          )
+            .bind(uid, like)
+            .all();
+          folders = fRes.results || [];
+          files = iRes.results || [];
+        } else if (view === "starred") {
+          const iRes = await env.DB.prepare(
+            "SELECT id, folder_id, name, mime_type, size_bytes, sha256_plain, is_starred, is_trashed, created_at, updated_at FROM file_items WHERE user_id = ? AND is_starred = 1 AND is_trashed = 0 ORDER BY updated_at DESC"
+          )
+            .bind(uid)
+            .all();
+          files = iRes.results || [];
+        } else if (view === "recent") {
+          const iRes = await env.DB.prepare(
+            "SELECT id, folder_id, name, mime_type, size_bytes, sha256_plain, is_starred, is_trashed, created_at, updated_at FROM file_items WHERE user_id = ? AND is_trashed = 0 ORDER BY updated_at DESC LIMIT 50"
+          )
+            .bind(uid)
+            .all();
+          files = iRes.results || [];
+        } else if (view === "trash") {
+          const fRes = await env.DB.prepare(
+            "SELECT id, parent_id, name, is_trashed, created_at, updated_at FROM file_folders WHERE user_id = ? AND is_trashed = 1 ORDER BY updated_at DESC"
+          )
+            .bind(uid)
+            .all();
+          const iRes = await env.DB.prepare(
+            "SELECT id, folder_id, name, mime_type, size_bytes, sha256_plain, is_starred, is_trashed, created_at, updated_at FROM file_items WHERE user_id = ? AND is_trashed = 1 ORDER BY updated_at DESC"
+          )
+            .bind(uid)
+            .all();
+          folders = fRes.results || [];
+          files = iRes.results || [];
+        } else {
+          const fRes = folderId
+            ? await env.DB.prepare(
+                "SELECT id, parent_id, name, is_trashed, created_at, updated_at FROM file_folders WHERE user_id = ? AND parent_id = ? AND is_trashed = 0 ORDER BY name ASC"
+              )
+                .bind(uid, folderId)
+                .all()
+            : await env.DB.prepare(
+                "SELECT id, parent_id, name, is_trashed, created_at, updated_at FROM file_folders WHERE user_id = ? AND parent_id IS NULL AND is_trashed = 0 ORDER BY name ASC"
+              )
+                .bind(uid)
+                .all();
+
+          const iRes = folderId
+            ? await env.DB.prepare(
+                "SELECT id, folder_id, name, mime_type, size_bytes, sha256_plain, is_starred, is_trashed, created_at, updated_at FROM file_items WHERE user_id = ? AND folder_id = ? AND is_trashed = 0 ORDER BY name ASC"
+              )
+                .bind(uid, folderId)
+                .all()
+            : await env.DB.prepare(
+                "SELECT id, folder_id, name, mime_type, size_bytes, sha256_plain, is_starred, is_trashed, created_at, updated_at FROM file_items WHERE user_id = ? AND folder_id IS NULL AND is_trashed = 0 ORDER BY name ASC"
+              )
+                .bind(uid)
+                .all();
+
+          folders = fRes.results || [];
+          files = iRes.results || [];
+        }
+
+        const breadcrumbs = view === "all" && !q ? await getBreadcrumbs(env, uid, folderId) : [];
+        return jsonRes(request, { ok: true, folders, files, breadcrumbs });
+      }
+
+      // POST /api/folders
+      if (path === "/api/folders" && method === "POST") {
+        const body = await request.json().catch(() => ({}));
+        const name = sanitizeName(body.name, "New Folder");
+        const parentId = body.parentId || null;
+        const id = crypto.randomUUID();
+
+        await env.DB.prepare(
+          "INSERT INTO file_folders (id, user_id, parent_id, name) VALUES (?, ?, ?, ?)"
+        )
+          .bind(id, uid, parentId, name)
+          .run();
+
+        return jsonRes(request, { ok: true, folder: { id, parent_id: parentId, name } }, 201);
+      }
+
+      // PATCH /api/folders/:id
+      if (path.startsWith("/api/folders/") && method === "PATCH") {
+        const id = decodeURIComponent(path.slice("/api/folders/".length));
+        const body = await request.json().catch(() => ({}));
+        const existing = await env.DB.prepare("SELECT * FROM file_folders WHERE id = ? AND user_id = ?")
+          .bind(id, uid)
+          .first();
+        if (!existing) return errRes(request, 404, "Folder not found");
+
+        const name = body.name !== undefined ? sanitizeName(body.name, existing.name) : existing.name;
+        const isTrashed = body.isTrashed !== undefined ? (body.isTrashed ? 1 : 0) : existing.is_trashed;
+        const parentId = body.parentId !== undefined ? body.parentId : existing.parent_id;
+
+        await env.DB.prepare(
+          "UPDATE file_folders SET name = ?, is_trashed = ?, parent_id = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ? AND user_id = ?"
+        )
+          .bind(name, isTrashed, parentId, id, uid)
+          .run();
+
+        return jsonRes(request, { ok: true });
+      }
+
+      // DELETE /api/folders/:id
+      if (path.startsWith("/api/folders/") && method === "DELETE") {
+        const id = decodeURIComponent(path.slice("/api/folders/".length));
+        const existing = await env.DB.prepare("SELECT id, name FROM file_folders WHERE id = ? AND user_id = ?")
+          .bind(id, uid)
+          .first();
+        if (!existing) return errRes(request, 404, "Folder not found");
+
+        await deleteFolderRecursive(env, uid, id);
+        await addNotification(env, uid, "Folder Deleted", `Permanently deleted "${existing.name}"`, "warn");
+        return jsonRes(request, { ok: true });
+      }
+
+      // POST /api/files/upload (Multipart upload -> AES-256-GCM Encrypt -> R2 + D1 key wrap)
+      if (path === "/api/files/upload" && method === "POST") {
+        const form = await request.formData();
+        const file = form.get("file");
+        const folderId = form.get("folderId") ? String(form.get("folderId")) : null;
+
+        if (!file || typeof file === "string" || typeof file.arrayBuffer !== "function") {
+          return errRes(request, 400, "Missing file");
+        }
+
+        const maxBytes = Number(env.MAX_FILE_SIZE_BYTES || DEFAULT_MAX_FILE_BYTES);
+        if (file.size > maxBytes) {
+          return errRes(request, 413, `File exceeds ${Math.round(maxBytes / 1048576)}MB limit`);
+        }
+
+        const fileId = crypto.randomUUID();
+        const safeName = sanitizeName(file.name, "file");
+        const mimeType = file.type || "application/octet-stream";
+        const plainBuffer = await file.arrayBuffer();
+
+        const encResult = await encryptFileForR2(env, uid, fileId, plainBuffer);
+        const r2Key = `vault/${uid}/${fileId}.enc`;
+
+        await env.FILE_BUCKET.put(r2Key, encResult.ciphertext, {
+          httpMetadata: { contentType: "application/octet-stream" },
+          customMetadata: { encrypted: "aes-256-gcm", userId: String(uid) },
+        });
+
+        await env.DB.prepare(
+          `INSERT INTO file_items (
+            id, user_id, folder_id, name, mime_type, size_bytes, encrypted_size_bytes,
+            r2_key, wrapped_dek, dek_iv, file_iv, sha256_plain
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+          .bind(
+            fileId,
+            uid,
+            folderId,
+            safeName,
+            mimeType,
+            plainBuffer.byteLength,
+            encResult.ciphertext.byteLength,
+            r2Key,
+            encResult.wrappedDek,
+            encResult.dekIv,
+            encResult.fileIv,
+            encResult.sha256Plain
+          )
+          .run();
+
+        await addNotification(
+          env,
+          uid,
+          "Encrypted & Uploaded",
+          `"${safeName}" encrypted (AES-256-GCM) and stored safely.`,
+          "success"
+        );
+
+        return jsonRes(
+          request,
+          {
+            ok: true,
+            file: {
+              id: fileId,
+              folder_id: folderId,
+              name: safeName,
+              mime_type: mimeType,
+              size_bytes: plainBuffer.byteLength,
+              sha256_plain: encResult.sha256Plain,
+            },
+          },
+          201
+        );
+      }
+
+      // GET /api/files/:id/download
+      if (path.startsWith("/api/files/") && path.endsWith("/download") && method === "GET") {
+        const id = decodeURIComponent(path.slice("/api/files/".length, -"/download".length));
+        const fileRow = await env.DB.prepare("SELECT * FROM file_items WHERE id = ? AND user_id = ?")
+          .bind(id, uid)
+          .first();
+        if (!fileRow) return errRes(request, 404, "File not found");
+
+        const plain = await decryptFileFromR2(env, fileRow);
+        if (!plain) return errRes(request, 404, "Encrypted object missing in R2");
+
+        const inline = url.searchParams.get("inline") === "1";
+        const disp = inline ? "inline" : "attachment";
+        const headers = getCorsHeaders(request);
+        headers.set("Content-Type", fileRow.mime_type || "application/octet-stream");
+        headers.set("Content-Disposition", `${disp}; filename*=UTF-8''${encodeURIComponent(fileRow.name)}`);
+        headers.set("Cache-Control", "private, no-store");
+        return new Response(plain, { status: 200, headers });
+      }
+
+      // PATCH /api/files/:id
+      if (path.startsWith("/api/files/") && method === "PATCH") {
+        const id = decodeURIComponent(path.slice("/api/files/".length));
+        const body = await request.json().catch(() => ({}));
+        const existing = await env.DB.prepare("SELECT * FROM file_items WHERE id = ? AND user_id = ?")
+          .bind(id, uid)
+          .first();
+        if (!existing) return errRes(request, 404, "File not found");
+
+        const name = body.name !== undefined ? sanitizeName(body.name, existing.name) : existing.name;
+        const isStarred = body.isStarred !== undefined ? (body.isStarred ? 1 : 0) : existing.is_starred;
+        const isTrashed = body.isTrashed !== undefined ? (body.isTrashed ? 1 : 0) : existing.is_trashed;
+        const folderId = body.folderId !== undefined ? body.folderId : existing.folder_id;
+
+        await env.DB.prepare(
+          "UPDATE file_items SET name = ?, is_starred = ?, is_trashed = ?, folder_id = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ? AND user_id = ?"
+        )
+          .bind(name, isStarred, isTrashed, folderId, id, uid)
+          .run();
+
+        return jsonRes(request, { ok: true });
+      }
+
+      // DELETE /api/files/:id
+      if (path.startsWith("/api/files/") && method === "DELETE") {
+        const id = decodeURIComponent(path.slice("/api/files/".length));
+        const existing = await env.DB.prepare("SELECT id, name, r2_key FROM file_items WHERE id = ? AND user_id = ?")
+          .bind(id, uid)
+          .first();
+        if (!existing) return errRes(request, 404, "File not found");
+
+        await env.FILE_BUCKET.delete(existing.r2_key);
+        await env.DB.prepare("DELETE FROM file_shares WHERE user_id = ? AND target_type = 'file' AND target_id = ?")
+          .bind(uid, id)
+          .run();
+        await env.DB.prepare("DELETE FROM file_items WHERE id = ? AND user_id = ?").bind(id, uid).run();
+        await addNotification(env, uid, "File Deleted", `Permanently deleted "${existing.name}"`, "warn");
+
+        return jsonRes(request, { ok: true });
+      }
+
+      // POST /api/shares (Create 3-hour expiring share link)
+      if (path === "/api/shares" && method === "POST") {
+        const body = await request.json().catch(() => ({}));
+        const targetType = body.targetType === "folder" ? "folder" : "file";
+        const targetId = String(body.targetId || "").trim();
+        if (!targetId) return errRes(request, 400, "Missing targetId");
+
+        const target =
+          targetType === "folder"
+            ? await env.DB.prepare("SELECT id, name FROM file_folders WHERE id = ? AND user_id = ? AND is_trashed = 0")
+                .bind(targetId, uid)
+                .first()
+            : await env.DB.prepare("SELECT id, name FROM file_items WHERE id = ? AND user_id = ? AND is_trashed = 0")
+                .bind(targetId, uid)
+                .first();
+
+        if (!target) return errRes(request, 404, "Target not found");
+
+        const ttl = Number(env.SHARE_TTL_SECONDS || DEFAULT_SHARE_TTL_SEC);
+        const nowSec = Math.floor(Date.now() / 1000);
+        const expiresAt = nowSec + ttl;
+        const token = randomToken(24);
+
+        await env.DB.prepare(
+          "INSERT INTO file_shares (token, user_id, target_type, target_id, expires_at) VALUES (?, ?, ?, ?, ?)"
+        )
+          .bind(token, uid, targetType, targetId, expiresAt)
+          .run();
+
+        await addNotification(
+          env,
+          uid,
+          "3-Hour Share Link Created",
+          `Shared "${target.name}" (expires in 3 hours).`,
+          "info"
+        );
+
+        return jsonRes(
+          request,
+          {
+            ok: true,
+            token,
+            targetType,
+            targetName: target.name,
+            expiresAt,
+            ttlSeconds: ttl,
+          },
+          201
+        );
+      }
+
+      // GET /api/notifications
+      if (path === "/api/notifications" && method === "GET") {
+        const res = await env.DB.prepare(
+          "SELECT id, title, message, type, is_read, created_at FROM file_notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 30"
+        )
+          .bind(uid)
+          .all();
+        return jsonRes(request, { ok: true, notifications: res.results || [] });
+      }
+
+      // POST /api/notifications/read
+      if (path === "/api/notifications/read" && method === "POST") {
+        await env.DB.prepare("UPDATE file_notifications SET is_read = 1 WHERE user_id = ? AND is_read = 0")
+          .bind(uid)
+          .run();
+        return jsonRes(request, { ok: true });
+      }
+
+      return errRes(request, 404, "Not found");
+    } catch (err) {
+      return errRes(request, 500, err?.message || "Internal Server Error");
+    }
+  },
+};

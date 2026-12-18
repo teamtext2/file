@@ -1,0 +1,25 @@
+name = "spac2-file-worker"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+routes = [
+  { pattern = "spac2file.text2os.com", custom_domain = true }
+]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "spac2file"
+database_id = "4dbdae0d-2ad0-4b2b-8494-f66c2e2fd23b"
+
+[[r2_buckets]]
+binding = "FILE_BUCKET"
+bucket_name = "spac2file"
+
+[vars]
+AUTH_SERVER_URL = "https://sever.spac2.com"
+SHARE_TTL_SECONDS = "10800"
+MAX_FILE_SIZE_BYTES = "52428800"
+
+# Required Secrets:
+# npx wrangler secret put SPAC2_JWT_SECRET
+# npx wrangler secret put FILE_MASTER_SECRET
