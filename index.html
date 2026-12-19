@@ -58,7 +58,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/file.css?v=20261219k" />
+  <link rel="stylesheet" href="css/file.css?v=20261219m" />
   <!-- Google tag (gtag.js) -->
   <script async src="https://www.googletagmanager.com/gtag/js?id=G-JCMEMFLZ14"></script>
   <script>
@@ -454,8 +454,17 @@
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
   </button>
 
+  <!-- Floating Bulk Selection Bar -->
+  <div id="selectionBar" class="selection-bar hidden">
+    <span id="selectionCount" class="selection-count">0 selected</span>
+    <div class="selection-actions" id="selectionActions"></div>
+    <button type="button" id="btnClearSelection" class="ios-icon-btn sm" aria-label="Done" title="Done">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+    </button>
+  </div>
+
   <div id="toast" class="toast hidden"></div>
 
-  <script src="js/file.js?v=20261219k"></script>
+  <script src="js/file.js?v=20261219o"></script>
 </body>
 </html>

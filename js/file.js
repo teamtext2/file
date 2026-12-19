@@ -32,7 +32,8 @@
     folderPlus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg>',
     uploadFile: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',
     uploadFolder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><polyline points="15 13 12 10 9 13"/><line x1="12" y1="10" x2="12" y2="16"/></svg>',
-    clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>'
+    clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>',
+    checkCircle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>'
   };
 
   const FOLDER_COLORS = {
@@ -104,6 +105,8 @@
     syncingIds: new Set(),
     uploadingItems: [],
     shareMode: null,
+    selectedKeys: new Set(),
+    selectMode: false,
   };
   const thumbCache = new Map();
   const thumbInFlight = new Set();
@@ -293,12 +296,46 @@
     return data;
   }
 
+  function syncInternalUrl(folderId = state.folderId, fileId = state.previewFileId, push = false) {
+    const params = new URLSearchParams(location.search);
+    if (state.shareMode) {
+      params.set('share', state.shareMode.token);
+      if (folderId && state.shareMode.rootFolder && folderId !== state.shareMode.rootFolder.id) {
+        params.set('folder', folderId);
+      } else {
+        params.delete('folder');
+      }
+      if (fileId) params.set('file', fileId);
+      else params.delete('file');
+    } else {
+      params.delete('share');
+      if (state.view === 'all' && folderId) params.set('folder', folderId);
+      else params.delete('folder');
+      if (fileId) params.set('file', fileId);
+      else params.delete('file');
+    }
+    const qs = params.toString();
+    const nextUrl = `${location.pathname}${qs ? `?${qs}` : ''}`;
+    if (nextUrl !== `${location.pathname}${location.search}`) {
+      if (push) history.pushState(null, '', nextUrl);
+      else history.replaceState(null, '', nextUrl);
+    }
+  }
+
+  function buildInternalItemUrl(type, id) {
+    const base = `${location.origin}${location.pathname}`;
+    if (type === 'folder') return `${base}?folder=${encodeURIComponent(id)}`;
+    const fParam = state.folderId ? `folder=${encodeURIComponent(state.folderId)}&` : '';
+    return `${base}?${fParam}file=${encodeURIComponent(id)}`;
+  }
+
   /* -------------------- Public 3-Hour Share Mode (Drive View-Only) -------------------- */
-  async function loadSharedFolder(folderId = null) {
+  async function loadSharedFolder(folderId = null, silent = false) {
     if (!state.shareMode) return;
     const token = state.shareMode.token;
     const container = $('itemsContainer');
-    if (container) {
+    const prevSig = itemsSignature(state.folders, state.files);
+    if (!silent && container) {
       container.className = 'items-list';
       container.innerHTML = `<div class="card" style="padding:20px;text-align:center;color:var(--muted);">Loading shared drive...</div>`;
     }
@@ -308,6 +345,7 @@
       const res = await fetch(`${API_BASE}/api/shares/${encodeURIComponent(token)}${qs}`);
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) {
+        if (silent && res.status >= 500) return;
         $('emptyState').classList.add('hidden');
         if (container) {
           container.className = 'items-list';
@@ -327,24 +365,27 @@
       state.shareMode.rootFolder = data.rootFolder || null;
       state.shareMode.currentFolderId = data.currentFolderId || null;
 
-      if (data.targetType === 'file') {
-        state.folders = [];
-        state.files = data.file ? [data.file] : [];
-        state.breadcrumbs = [{ id: '', name: `Shared: ${data.file?.name || 'File'}` }];
-      } else {
-        state.folders = data.folders || [];
-        state.files = data.files || [];
-        state.breadcrumbs = data.breadcrumbs || (data.rootFolder ? [{ id: data.rootFolder.id, name: data.rootFolder.name }] : []);
-      }
+      const nextFolders = data.targetType === 'file' ? [] : (data.folders || []);
+      const nextFiles = data.targetType === 'file' ? (data.file ? [data.file] : []) : (data.files || []);
+      const nextCrumbs = data.targetType === 'file'
+        ? [{ id: '', name: `Shared: ${data.file?.name || 'File'}` }]
+        : (data.breadcrumbs || (data.rootFolder ? [{ id: data.rootFolder.id, name: data.rootFolder.name }] : []));
 
       const expText = data.expiresAt ? `Expires ${new Date(data.expiresAt * 1000).toLocaleTimeString()}` : 'View-only';
       if ($('storageText')) $('storageText').textContent = expText;
       if ($('fileCountText')) $('fileCountText').textContent = 'Shared Drive (View-Only)';
 
-      renderBreadcrumbs();
-      renderItems();
+      const nextSig = itemsSignature(nextFolders, nextFiles);
+      if (!silent || nextSig !== prevSig) {
+        state.folders = nextFolders;
+        state.files = nextFiles;
+        state.breadcrumbs = nextCrumbs;
+        renderBreadcrumbs();
+        renderItems();
+      }
+      if (!silent) syncInternalUrl(state.shareMode.currentFolderId, state.previewFileId, false);
     } catch (err) {
-      if (container) {
+      if (!silent && container) {
         container.className = 'items-list';
         container.innerHTML = `<div style="padding:24px;text-align:center;color:var(--danger);">${escapeHtml(err.message)}</div>`;
       }
@@ -383,7 +424,17 @@
 
     bindEvents();
     loadProfile().catch(() => {});
-    await loadSharedFolder(null);
+    const initSubFolder = new URLSearchParams(location.search).get('folder');
+    await loadSharedFolder(initSubFolder || null);
+
+    const silentSyncShared = () => {
+      if (!document.hidden && state.shareMode?.targetType === 'folder') {
+        loadSharedFolder(state.shareMode.currentFolderId, true);
+      }
+    };
+    window.addEventListener('focus', silentSyncShared);
+    document.addEventListener('visibilitychange', silentSyncShared);
+    setInterval(silentSyncShared, 15000);
   }
 
   /* -------------------- Auth & Profile -------------------- */
@@ -448,7 +499,7 @@
 
   function syncAuthUI() {
     const signedIn = Boolean(state.user);
-    $('authBanner').classList.toggle('hidden', signedIn);
+    $('authBanner').classList.toggle('hidden', signedIn || Boolean(state.shareMode));
     $('actLogout').classList.toggle('hidden', !signedIn);
 
     const avatarLetter = $('userAvatar');
@@ -485,8 +536,10 @@
       avatarLetter.textContent = 'S';
       avatarImg.classList.add('hidden');
       avatarLetter.classList.remove('hidden');
-      $('itemsContainer').innerHTML = '';
-      $('emptyState').classList.add('hidden');
+      if (!state.shareMode) {
+        $('itemsContainer').innerHTML = '';
+        $('emptyState').classList.add('hidden');
+      }
     }
   }
 
@@ -866,14 +919,16 @@
 
     const folderCards = sortList(state.folders, true).map((f) => {
       const isTrash = state.view === 'trash';
-      const canDrag = !isTrash && !isTouchOnly;
+      const canDrag = !isTrash && !isTouchOnly && !state.shareMode;
       const isSyncing = state.syncingIds.has(f.id);
+      const isSelected = state.selectedKeys.has(`folder:${f.id}`);
       const colorInfo = resolveFolderColors(f.color);
       const tagBadge = f.color && f.color !== 'orange'
         ? `<span style="width:7px;height:7px;border-radius:50%;background:${colorInfo.bottom};display:inline-block;"></span>`
         : '';
       return `
-        <div class="item-card ${isSyncing ? 'is-syncing' : ''}" ${canDrag ? 'draggable="true"' : ''} data-drag-type="folder" data-drag-id="${escapeHtml(f.id)}" data-drag-name="${escapeHtml(f.name)}" ${isTrash ? '' : `data-drop-folder="${escapeHtml(f.id)}"`}>
+        <div class="item-card ${isSyncing ? 'is-syncing' : ''} ${isSelected ? 'is-selected' : ''}" ${canDrag ? 'draggable="true"' : ''} data-drag-type="folder" data-drag-id="${escapeHtml(f.id)}" data-drag-name="${escapeHtml(f.name)}" ${isTrash || state.shareMode ? '' : `data-drop-folder="${escapeHtml(f.id)}"`}>
+          ${isSelected ? '<span class="item-select-check">✓</span>' : ''}
           ${isSyncing ? '<span class="item-sync-badge" title="Syncing..."><span class="item-sync-spinner"></span></span>' : ''}
           <div class="item-card-row">
             <div class="item-top" data-open-folder="${escapeHtml(f.id)}">
@@ -894,8 +949,9 @@
     const fileCards = sortList(state.files, false).map((f) => {
       const meta = fileTypeMeta(f.mime_type, f.name);
       const isTrash = state.view === 'trash';
-      const canDrag = !isTrash && !isTouchOnly;
+      const canDrag = !isTrash && !isTouchOnly && !state.shareMode;
       const isSyncing = state.syncingIds.has(f.id);
+      const isSelected = state.selectedKeys.has(`file:${f.id}`);
       const cachedThumb = isPreviewableImage(f.mime_type, f.name) ? thumbCache.get(f.id) : '';
       const squircleInner = cachedThumb
         ? `<img class="item-thumb" src="${cachedThumb}" alt="${escapeHtml(f.name)}" loading="lazy" />`
@@ -904,7 +960,8 @@
         ? `data-thumb-id="${escapeHtml(f.id)}"`
         : '';
       return `
-        <div class="item-card ${isSyncing ? 'is-syncing' : ''}" ${canDrag ? 'draggable="true"' : ''} data-drag-type="file" data-drag-id="${escapeHtml(f.id)}" data-drag-name="${escapeHtml(f.name)}">
+        <div class="item-card ${isSyncing ? 'is-syncing' : ''} ${isSelected ? 'is-selected' : ''}" ${canDrag ? 'draggable="true"' : ''} data-drag-type="file" data-drag-id="${escapeHtml(f.id)}" data-drag-name="${escapeHtml(f.name)}">
+          ${isSelected ? '<span class="item-select-check">✓</span>' : ''}
           ${isSyncing ? '<span class="item-sync-badge" title="Syncing..."><span class="item-sync-spinner"></span></span>' : ''}
           <div class="item-card-row">
             <div class="item-top" data-preview-file="${escapeHtml(f.id)}">
@@ -927,6 +984,43 @@
 
     container.innerHTML = [...uploadingCards, ...folderCards, ...fileCards].join('');
     hydrateImageThumbnails();
+    updateSelectionBar();
+  }
+
+  function updateSelectionBar() {
+    const bar = $('selectionBar');
+    if (!bar) return;
+    const count = state.selectedKeys.size;
+    if (!state.selectMode && count === 0) {
+      bar.classList.add('hidden');
+      return;
+    }
+    bar.classList.remove('hidden');
+    $('selectionCount').textContent = `${count} selected`;
+
+    const actionsEl = $('selectionActions');
+    let html = `<button type="button" class="sel-btn" data-sel-act="select-all">All</button>`;
+    if (state.shareMode) {
+      if (count > 0) html += `<button type="button" class="sel-btn primary" data-sel-act="save-selected">Add to My Drive</button>`;
+    } else if (state.view === 'trash') {
+      if (count > 0) {
+        html += `<button type="button" class="sel-btn primary" data-sel-act="restore-selected">Restore</button>`;
+        html += `<button type="button" class="sel-btn danger" data-sel-act="purge-selected">Delete</button>`;
+      }
+    } else if (count > 0) {
+      html += `<button type="button" class="sel-btn danger" data-sel-act="trash-selected">Trash</button>`;
+    }
+    actionsEl.innerHTML = html;
+  }
+
+  function clearSelection() {
+    state.selectMode = false;
+    state.selectedKeys.clear();
+    document.querySelectorAll('.item-card.is-selected').forEach((el) => {
+      el.classList.remove('is-selected');
+      el.querySelector('.item-select-check')?.remove();
+    });
+    updateSelectionBar();
   }
 
   /* -------------------- Actions -------------------- */
@@ -1471,6 +1565,7 @@
   async function previewFile(file) {
     revokeActivePreview();
     state.previewFileId = file.id;
+    syncInternalUrl(state.shareMode ? state.shareMode.currentFolderId : state.folderId, file.id, false);
     $('previewTitle').textContent = file.name;
     const body = $('previewBody');
     body.innerHTML = '<p class="muted">Decrypting preview...</p>';
@@ -1614,6 +1709,7 @@
         return;
       }
       state.folderId = btn.dataset.folder || null;
+      syncInternalUrl(state.folderId, null, true);
       loadItems().catch((err) => showToast(err.message));
     };
 
@@ -1791,6 +1887,13 @@
       }
       if (item.created_at) rows.push({ label: 'Created', val: new Date(item.created_at).toLocaleString() });
       if (item.updated_at) rows.push({ label: 'Modified', val: new Date(item.updated_at).toLocaleString() });
+      if (!state.shareMode) {
+        const internalUrl = buildInternalItemUrl(type, id);
+        rows.push({
+          label: 'Internal URL',
+          html: `<span style="display:inline-flex;align-items:center;gap:6px;justify-content:flex-end;flex-wrap:wrap;"><span class="mono" style="font-size:11px;">${escapeHtml(internalUrl)}</span><button type="button" class="text-btn" data-copy-internal="${escapeHtml(internalUrl)}">Copy</button></span>`,
+        });
+      }
 
       $('itemInfoBody').innerHTML = `
         <div class="info-list">
@@ -1806,6 +1909,14 @@
         </div>
       `;
       $('itemInfoModal').classList.remove('hidden');
+      $('itemInfoBody').onclick = async (ev) => {
+        const copyBtn = ev.target.closest('[data-copy-internal]');
+        if (!copyBtn) return;
+        try {
+          await navigator.clipboard.writeText(copyBtn.dataset.copyInternal);
+          showToast('Internal URL copied (private)');
+        } catch {}
+      };
     }
 
     async function runItemAction(act, id) {
@@ -1817,6 +1928,7 @@
           }
           state.view = 'all';
           state.folderId = id;
+          syncInternalUrl(id, null, true);
           await loadItems();
         } else if (act === 'save-to-drive-folder' || act === 'save-to-drive-file') {
           const isFolder = act === 'save-to-drive-folder';
@@ -1936,6 +2048,7 @@
             <div class="ctx-group">
               <button type="button" class="ctx-item" data-ctx-act="open-folder">${SVG.folder}<span>Open Folder</span></button>
               <button type="button" class="ctx-item" data-ctx-act="save-to-drive-folder">${SVG.folderPlus}<span>Add to My Drive</span></button>
+              <button type="button" class="ctx-item" data-ctx-act="select-multi-folder">${SVG.checkCircle}<span>Select Multiple</span></button>
               <button type="button" class="ctx-item" data-ctx-act="info-folder">${SVG.info}<span>Folder Info</span></button>
             </div>
           `;
@@ -1945,6 +2058,7 @@
               <button type="button" class="ctx-item" data-ctx-act="preview-file">${SVG.file}<span>Preview</span></button>
               <button type="button" class="ctx-item" data-ctx-act="download-file">${SVG.download}<span>Download</span></button>
               <button type="button" class="ctx-item" data-ctx-act="save-to-drive-file">${SVG.folderPlus}<span>Add to My Drive</span></button>
+              <button type="button" class="ctx-item" data-ctx-act="select-multi-file">${SVG.checkCircle}<span>Select Multiple</span></button>
               <button type="button" class="ctx-item" data-ctx-act="info-file">${SVG.info}<span>File Info</span></button>
             </div>
           `;
@@ -1953,6 +2067,7 @@
         itemsHtml += `
           <div class="ctx-group">
             <button type="button" class="ctx-item" data-ctx-act="${isFolder ? 'restore-folder' : 'restore-file'}">${SVG.restore}<span>Restore</span></button>
+            <button type="button" class="ctx-item" data-ctx-act="${isFolder ? 'select-multi-folder' : 'select-multi-file'}">${SVG.checkCircle}<span>Select Multiple</span></button>
             <button type="button" class="ctx-item" data-ctx-act="${isFolder ? 'info-folder' : 'info-file'}">${SVG.info}<span>Get Info</span></button>
           </div>
           <div class="ctx-group">
@@ -1971,6 +2086,7 @@
         itemsHtml += `
           <div class="ctx-group">
             <button type="button" class="ctx-item" data-ctx-act="open-folder">${SVG.folder}<span>Open Folder</span></button>
+            <button type="button" class="ctx-item" data-ctx-act="select-multi-folder">${SVG.checkCircle}<span>Select Multiple</span></button>
             <button type="button" class="ctx-item" data-ctx-act="share-folder">${SVG.share}<span>Share (3h Link)</span></button>
             <button type="button" class="ctx-item" data-ctx-act="rename-folder">${SVG.edit}<span>Rename</span></button>
             <button type="button" class="ctx-item" data-ctx-act="info-folder">${SVG.info}<span>Folder Info</span></button>
@@ -1988,6 +2104,7 @@
           <div class="ctx-group">
             <button type="button" class="ctx-item" data-ctx-act="preview-file">${SVG.file}<span>Preview</span></button>
             <button type="button" class="ctx-item" data-ctx-act="download-file">${SVG.download}<span>Download</span></button>
+            <button type="button" class="ctx-item" data-ctx-act="select-multi-file">${SVG.checkCircle}<span>Select Multiple</span></button>
             <button type="button" class="ctx-item" data-ctx-act="share-file">${SVG.share}<span>Share (3h Link)</span></button>
             <button type="button" class="ctx-item" data-ctx-act="star-file">${item.is_starred ? SVG.starFill : SVG.star}<span>${item.is_starred ? 'Unstar' : 'Add to Starred'}</span></button>
             <button type="button" class="ctx-item" data-ctx-act="rename-file">${SVG.edit}<span>Rename</span></button>
@@ -2057,6 +2174,12 @@
         if (!btn) return;
         const act = btn.dataset.ctxAct;
         closeItemContextMenu();
+        if (act === 'select-multi-folder' || act === 'select-multi-file') {
+          state.selectMode = true;
+          state.selectedKeys.add(`${isFolder ? 'folder' : 'file'}:${id}`);
+          renderItems();
+          return;
+        }
         await runItemAction(act, id);
       };
     }
@@ -2218,6 +2341,21 @@
         return;
       }
 
+      const card = e.target.closest('.item-card');
+      if (card && (state.selectMode || e.ctrlKey || e.metaKey)) {
+        const type = card.dataset.dragType;
+        const id = card.dataset.dragId;
+        if (type && id) {
+          e.preventDefault();
+          const key = `${type}:${id}`;
+          if (state.selectedKeys.has(key)) state.selectedKeys.delete(key);
+          else state.selectedKeys.add(key);
+          if (state.selectedKeys.size > 0) state.selectMode = true;
+          renderItems();
+          return;
+        }
+      }
+
       const folderOpen = e.target.closest('[data-open-folder]');
       if (folderOpen) {
         await runItemAction('open-folder', folderOpen.dataset.openFolder);
@@ -2247,6 +2385,8 @@
     const closeModalById = (id) => {
       if (id === 'previewModal') {
         revokeActivePreview();
+        state.previewFileId = null;
+        syncInternalUrl(state.shareMode ? state.shareMode.currentFolderId : state.folderId, null, false);
         $('previewBody').innerHTML = '';
       }
       $(id)?.classList.add('hidden');
@@ -2535,6 +2675,152 @@
     }
 
     const stage = $('driveStage');
+    let marqueeState = null;
+
+    stage.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'mouse' || e.button !== 0) return;
+      if (e.target.closest('.item-card, button, a, input, .auth-banner-simple')) return;
+
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const baseKeys = (e.ctrlKey || e.metaKey || e.shiftKey) ? new Set(state.selectedKeys) : new Set();
+
+      marqueeState = {
+        startX,
+        startY,
+        baseKeys,
+        box: null,
+      };
+    });
+
+    document.addEventListener('pointermove', (e) => {
+      if (!marqueeState) return;
+      const dx = e.clientX - marqueeState.startX;
+      const dy = e.clientY - marqueeState.startY;
+      if (!marqueeState.box && Math.hypot(dx, dy) < 6) return;
+
+      if (!marqueeState.box) {
+        const box = document.createElement('div');
+        box.className = 'marquee-box';
+        document.body.appendChild(box);
+        marqueeState.box = box;
+      }
+
+      const left = Math.min(marqueeState.startX, e.clientX);
+      const top = Math.min(marqueeState.startY, e.clientY);
+      const width = Math.abs(dx);
+      const height = Math.abs(dy);
+      marqueeState.box.style.left = `${left}px`;
+      marqueeState.box.style.top = `${top}px`;
+      marqueeState.box.style.width = `${width}px`;
+      marqueeState.box.style.height = `${height}px`;
+
+      const right = left + width;
+      const bottom = top + height;
+      const nextKeys = new Set(marqueeState.baseKeys);
+
+      document.querySelectorAll('#itemsContainer .item-card[data-drag-id]').forEach((card) => {
+        const r = card.getBoundingClientRect();
+        const hits = !(r.right < left || r.left > right || r.bottom < top || r.top > bottom);
+        const key = `${card.dataset.dragType}:${card.dataset.dragId}`;
+        if (hits) nextKeys.add(key);
+        const isSel = nextKeys.has(key);
+        card.classList.toggle('is-selected', isSel);
+        const badge = card.querySelector('.item-select-check');
+        if (isSel && !badge) {
+          const b = document.createElement('span');
+          b.className = 'item-select-check';
+          b.textContent = '✓';
+          card.prepend(b);
+        } else if (!isSel && badge) {
+          badge.remove();
+        }
+      });
+      state.selectedKeys = nextKeys;
+      updateSelectionBar();
+    });
+
+    document.addEventListener('pointerup', () => {
+      if (!marqueeState) return;
+      if (marqueeState.box) {
+        marqueeState.box.remove();
+        if (state.selectedKeys.size > 0) state.selectMode = true;
+        updateSelectionBar();
+      } else if (state.selectedKeys.size > 0 && !state.selectMode) {
+        clearSelection();
+      }
+      marqueeState = null;
+    });
+
+    if ($('btnClearSelection')) {
+      $('btnClearSelection').onclick = clearSelection;
+    }
+
+    if ($('selectionActions')) {
+      $('selectionActions').onclick = async (e) => {
+        const btn = e.target.closest('[data-sel-act]');
+        if (!btn) return;
+        const act = btn.dataset.selAct;
+
+        if (act === 'select-all') {
+          state.selectMode = true;
+          state.folders.forEach((f) => state.selectedKeys.add(`folder:${f.id}`));
+          state.files.forEach((f) => state.selectedKeys.add(`file:${f.id}`));
+          renderItems();
+          return;
+        }
+
+        const items = Array.from(state.selectedKeys).map((k) => {
+          const idx = k.indexOf(':');
+          return { type: k.slice(0, idx), id: k.slice(idx + 1) };
+        });
+        if (!items.length) return;
+
+        try {
+          if (act === 'save-selected') {
+            for (const it of items) {
+              await saveSharedItemToMyDrive(it.type, it.id, it.type);
+            }
+            clearSelection();
+          } else if (act === 'trash-selected' || act === 'restore-selected') {
+            const isTrashed = act === 'trash-selected';
+            await Promise.all(
+              items.map((it) =>
+                apiFetch(`/api/${it.type === 'folder' ? 'folders' : 'files'}/${encodeURIComponent(it.id)}`, {
+                  method: 'PATCH',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ isTrashed }),
+                })
+              )
+            );
+            clearSelection();
+            await loadItems(true);
+            showToast(isTrashed ? `Moved ${items.length} item(s) to Trash` : `Restored ${items.length} item(s)`);
+          } else if (act === 'purge-selected') {
+            const ok = await openActionDialog({
+              title: 'Delete Permanently',
+              message: `Permanently delete ${items.length} selected item(s) from D1 & R2?`,
+              confirmText: 'Delete',
+              danger: true,
+            });
+            if (!ok) return;
+            await Promise.all(
+              items.map((it) =>
+                apiFetch(`/api/${it.type === 'folder' ? 'folders' : 'files'}/${encodeURIComponent(it.id)}`, {
+                  method: 'DELETE',
+                })
+              )
+            );
+            clearSelection();
+            await Promise.all([loadProfile(), loadItems(true)]);
+            showToast(`Deleted ${items.length} item(s)`);
+          }
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    }
+
     stage.addEventListener('contextmenu', (e) => {
       if (e.target.closest('.item-card')) return;
       e.preventDefault();
@@ -2720,9 +3006,34 @@
 
     bindEvents();
     pruneIdbCache();
+
+    const initParams = new URLSearchParams(location.search);
+    const initFolder = initParams.get('folder');
+    const initFile = initParams.get('file');
+    if (initFolder) state.folderId = initFolder;
+
+    window.addEventListener('popstate', () => {
+      const p = new URLSearchParams(location.search);
+      if (state.shareMode) {
+        loadSharedFolder(p.get('folder') || null, false);
+        return;
+      }
+      if (!state.user) return;
+      state.view = 'all';
+      state.folderId = p.get('folder') || null;
+      loadItems();
+    });
+
     const ok = await loadProfile();
-    if (ok) await loadItems();
-    else await clearIdbCache();
+    if (ok) {
+      await loadItems();
+      if (initFile) {
+        const targetFile = state.files.find((x) => x.id === initFile);
+        if (targetFile) previewFile(targetFile).catch(() => {});
+      }
+    } else {
+      await clearIdbCache();
+    }
   }
 
   init();
