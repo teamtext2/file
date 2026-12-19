@@ -2,18 +2,70 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="theme-color" content="#ffffff" />
-  <title>Spac2 File — Encrypted Cloud Drive</title>
-  <meta name="description" content="Spac2 File (file.spac2.com): Encrypted cloud storage powered by Cloudflare R2 & D1 with 3-hour expiring share links and unified Spac2 account session." />
-  <link rel="icon" href="https://spac2.com/favicon.ico" type="image/x-icon" />
-  <link rel="apple-touch-icon" href="https://spac2.com/apple-touch-icon.png" />
+  <meta name="theme-color" content="#fc8424" />
+
+  <title>Spac2 File — Store Documents on the Cloud</title>
+  <meta name="description" content="Spac2 File - Securely store documents on the cloud. Upload, organize folders, encrypt files, and share expiring links seamlessly with your Spac2 account." />
+  <meta name="keywords" content="Spac2 File, store documents on the cloud, cloud document storage, encrypted cloud drive, Spac2" />
+  <meta name="author" content="Spac2" />
+  <meta name="robots" content="index, follow" />
+  <link rel="canonical" href="https://file.spac2.com/" />
+
+  <!-- Open Graph / Social -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Spac2 File" />
+  <meta property="og:title" content="Spac2 File — Store Documents on the Cloud" />
+  <meta property="og:description" content="Spac2 File - Securely store documents on the cloud. Upload, organize folders, encrypt files, and share expiring links seamlessly with your Spac2 account." />
+  <meta property="og:url" content="https://file.spac2.com/" />
+  <meta property="og:image" content="https://file.spac2.com/android-chrome-512x512.png" />
+  <meta property="og:locale" content="en_US" />
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="Spac2 File — Store Documents on the Cloud" />
+  <meta name="twitter:description" content="Spac2 File - Securely store documents on the cloud. Upload, organize folders, encrypt files, and share expiring links seamlessly with your Spac2 account." />
+  <meta name="twitter:image" content="https://file.spac2.com/android-chrome-512x512.png" />
+
+  <!-- Structured Data -->
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebApplication",
+      "name": "Spac2 File",
+      "url": "https://file.spac2.com/",
+      "description": "Spac2 File - Securely store documents on the cloud with encrypted storage and expiring share links.",
+      "applicationCategory": "UtilitiesApplication",
+      "operatingSystem": "Web, iOS, Android",
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD"
+      }
+    }
+  </script>
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32" />
+  <link rel="icon" href="/favicon-16x16.png" type="image/png" sizes="16x16" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="msapplication-config" content="/browserconfig.xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/file.css?v=9" />
+  <link rel="stylesheet" href="css/file.css?v=10" />
+  <!-- Google tag (gtag.js) -->
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-JCMEMFLZ14"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+
+    gtag('config', 'G-JCMEMFLZ14');
+  </script>
+  <script defer src="https://team.spac2.com/pageview/tracker.js"></script>
 </head>
 <body>
   <!-- Public Share View (when ?share=TOKEN is present) -->
@@ -21,7 +73,7 @@
     <header class="share-header">
       <div class="brand">
         <span class="brand-squircle">
-          <img src="https://spac2.com/apple-touch-icon.png" alt="Spac2 File" />
+          <img src="/apple-touch-icon.png" alt="Spac2 File" />
         </span>
         <span>Spac2 File</span>
         <span class="enc-pill">
@@ -45,7 +97,7 @@
       <div class="sidebar-top">
         <div class="brand">
           <span class="brand-squircle">
-            <img src="https://spac2.com/apple-touch-icon.png" alt="Spac2 File" />
+            <img src="/apple-touch-icon.png" alt="Spac2 File" />
           </span>
           <div class="brand-labels">
             <span class="brand-title">Spac2 File</span>

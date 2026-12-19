@@ -1,20 +1,20 @@
 :root {
-  --bg: #f3f4f6;
-  --surface: rgba(255, 255, 255, 0.86);
+  --bg: #f2f2f7;
+  --surface: rgba(255, 255, 255, 0.8);
   --surface-solid: #ffffff;
-  --surface-2: #efeff2;
-  --border: rgba(17, 17, 19, 0.07);
-  --border-strong: rgba(17, 17, 19, 0.14);
-  --text: #111113;
+  --surface-2: rgba(118, 118, 128, 0.10);
+  --border: rgba(60, 60, 67, 0.10);
+  --border-strong: rgba(60, 60, 67, 0.18);
+  --text: #1c1c1e;
   --muted: #6e6e73;
   --accent: #fc8424;
-  --accent-soft: rgba(252, 132, 36, 0.12);
-  --danger: #e53935;
-  --ok: #16a34a;
+  --accent-soft: rgba(252, 132, 36, 0.13);
+  --danger: #ff3b30;
+  --ok: #34c759;
   --spring: cubic-bezier(0.22, 1, 0.36, 1);
-  --shadow-sm: 0 2px 10px rgba(17, 17, 19, 0.04);
-  --shadow-md: 0 12px 32px rgba(17, 17, 19, 0.07);
-  --shadow-lg: 0 24px 60px rgba(17, 17, 19, 0.16);
+  --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.04);
+  --shadow-md: 0 12px 34px rgba(0, 0, 0, 0.07);
+  --shadow-lg: 0 26px 64px rgba(0, 0, 0, 0.18);
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -552,12 +552,17 @@ svg { display: block; flex-shrink: 0; }
 }
 
 /* iOS Popover Menu */
+@keyframes iosSheetIn {
+  from { opacity: 0; transform: translateY(10px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+
 .ios-popover {
   position: absolute;
   top: calc(100% + 10px);
   left: 0;
   min-width: 215px;
-  background: rgba(255, 255, 255, 0.96);
+  background: rgba(255, 255, 255, 0.92);
   backdrop-filter: blur(28px) saturate(180%);
   -webkit-backdrop-filter: blur(28px) saturate(180%);
   border: 0.5px solid var(--border-strong);
@@ -568,6 +573,7 @@ svg { display: block; flex-shrink: 0; }
   display: flex;
   flex-direction: column;
   gap: 2px;
+  animation: iosSheetIn 0.2s var(--spring);
 }
 
 .ios-popover.right { left: auto; right: 0; }
@@ -633,30 +639,42 @@ svg { display: block; flex-shrink: 0; }
   justify-content: center;
   gap: 6px;
   border-radius: 999px;
-  padding: 9px 16px;
+  padding: 9px 17px;
   font-size: 13px;
   font-weight: 600;
+  letter-spacing: -0.01em;
   cursor: pointer;
   text-decoration: none;
-  transition: transform 0.16s var(--spring), filter 0.16s ease;
+  transition: transform 0.16s var(--spring), filter 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
 }
 
 .ios-btn-primary svg, .ios-btn-secondary svg { width: 15px; height: 15px; }
-.ios-btn-primary:active, .ios-btn-secondary:active { transform: scale(0.95); }
+.ios-btn-primary:active, .ios-btn-secondary:active { transform: scale(0.94); }
 
 .ios-btn-primary {
-  background: var(--accent);
+  background: linear-gradient(180deg, #ff9640 0%, #fc7b16 100%);
   color: #ffffff;
   border: none;
-  box-shadow: 0 6px 16px rgba(252, 132, 36, 0.25);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), 0 6px 16px rgba(252, 132, 36, 0.28);
+}
+
+.ios-btn-primary:hover {
+  filter: brightness(1.04);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.38), 0 8px 20px rgba(252, 132, 36, 0.34);
 }
 
 .ios-btn-primary.full { width: 100%; padding: 13px; margin-top: 6px; }
 
 .ios-btn-secondary {
-  background: #ffffff;
+  background: rgba(255, 255, 255, 0.92);
   color: var(--text);
   border: 0.5px solid var(--border-strong);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 2px 6px rgba(0, 0, 0, 0.04);
+}
+
+.ios-btn-secondary:hover {
+  background: #ffffff;
+  box-shadow: inset 0 1px 0 #ffffff, 0 4px 12px rgba(0, 0, 0, 0.06);
 }
 
 .ios-btn-danger {
@@ -665,18 +683,20 @@ svg { display: block; flex-shrink: 0; }
   justify-content: center;
   gap: 6px;
   border-radius: 999px;
-  padding: 9px 16px;
+  padding: 9px 17px;
   font-size: 13px;
   font-weight: 600;
+  letter-spacing: -0.01em;
   cursor: pointer;
   border: none;
-  background: var(--danger);
+  background: linear-gradient(180deg, #ff5449 0%, #ff3b30 100%);
   color: #ffffff;
-  box-shadow: 0 6px 16px rgba(255, 59, 48, 0.25);
-  transition: transform 0.16s var(--spring), filter 0.16s ease;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 6px 16px rgba(255, 59, 48, 0.26);
+  transition: transform 0.16s var(--spring), filter 0.16s ease, box-shadow 0.16s ease;
 }
 
-.ios-btn-danger:active { transform: scale(0.95); }
+.ios-btn-danger:hover { filter: brightness(1.04); }
+.ios-btn-danger:active { transform: scale(0.94); }
 
 .modal-actions {
   display: flex;
@@ -973,25 +993,26 @@ svg { display: block; flex-shrink: 0; }
 }
 
 .act-btn {
-  background: var(--bg);
-  border: none;
+  background: rgba(118, 118, 128, 0.08);
+  border: 0.5px solid rgba(60, 60, 67, 0.06);
   color: var(--muted);
   border-radius: 999px;
-  padding: 6px 10px;
+  padding: 6px 11px;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
+  letter-spacing: -0.01em;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  transition: background 0.14s ease, color 0.14s ease, transform 0.14s var(--spring);
+  gap: 5px;
+  transition: background 0.16s ease, color 0.16s ease, transform 0.16s var(--spring), border-color 0.16s ease;
 }
 
 .act-btn svg { width: 14px; height: 14px; }
-.act-btn:hover { color: var(--text); background: #e5e5ea; }
-.act-btn:active { transform: scale(0.92); }
-.act-btn.starred { color: var(--accent); background: var(--accent-soft); }
-.act-btn.danger:hover { color: var(--danger); background: rgba(229, 57, 53, 0.12); }
+.act-btn:hover { color: #e86f0c; background: rgba(252, 132, 36, 0.13); border-color: rgba(252, 132, 36, 0.22); }
+.act-btn:active { transform: scale(0.91); }
+.act-btn.starred { color: #e86f0c; background: rgba(252, 132, 36, 0.15); border-color: rgba(252, 132, 36, 0.25); }
+.act-btn.danger:hover { color: var(--danger); background: rgba(255, 59, 48, 0.13); border-color: rgba(255, 59, 48, 0.22); }
 
 .empty-state {
   text-align: center;
@@ -1021,13 +1042,18 @@ svg { display: block; flex-shrink: 0; }
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(17, 17, 19, 0.42);
-  backdrop-filter: blur(10px);
+  background: rgba(17, 17, 19, 0.38);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 16px;
   z-index: 90;
+}
+
+.modal-backdrop .modal-card {
+  animation: iosSheetIn 0.22s var(--spring);
 }
 
 .modal-card {
