@@ -28,7 +28,11 @@
     list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>',
     palette: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>',
     dots: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>',
-    info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>'
+    info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>',
+    folderPlus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg>',
+    uploadFile: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',
+    uploadFolder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><polyline points="15 13 12 10 9 13"/><line x1="12" y1="10" x2="12" y2="16"/></svg>',
+    clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>'
   };
 
   const FOLDER_COLORS = {
@@ -99,6 +103,7 @@
     dragItem: null,
     syncingIds: new Set(),
     uploadingItems: [],
+    shareMode: null,
   };
   const thumbCache = new Map();
   const thumbInFlight = new Set();
@@ -288,70 +293,97 @@
     return data;
   }
 
-  /* -------------------- Public 3-Hour Share Mode -------------------- */
-  async function initShareView(token) {
-    const robotsMeta = document.querySelector('meta[name="robots"]');
-    if (robotsMeta) robotsMeta.setAttribute('content', 'noindex, nofollow');
-    $('appShell').classList.add('hidden');
-    $('shareView').classList.remove('hidden');
-    const card = $('shareCard');
+  /* -------------------- Public 3-Hour Share Mode (Drive View-Only) -------------------- */
+  async function loadSharedFolder(folderId = null) {
+    if (!state.shareMode) return;
+    const token = state.shareMode.token;
+    const container = $('itemsContainer');
+    if (container) {
+      container.className = 'items-list';
+      container.innerHTML = `<div class="card" style="padding:20px;text-align:center;color:var(--muted);">Loading shared drive...</div>`;
+    }
 
     try {
-      const res = await fetch(`${API_BASE}/api/shares/${encodeURIComponent(token)}`);
-      const data = await res.json();
+      const qs = folderId ? `?folderId=${encodeURIComponent(folderId)}` : '';
+      const res = await fetch(`${API_BASE}/api/shares/${encodeURIComponent(token)}${qs}`);
+      const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) {
-        card.innerHTML = `<h3>Link unavailable</h3><p class="muted">${escapeHtml(data.error || 'Expired or invalid link.')}</p>`;
+        $('emptyState').classList.add('hidden');
+        if (container) {
+          container.className = 'items-list';
+          container.innerHTML = `
+            <div style="background:var(--surface-solid);border:0.5px solid var(--border);border-radius:22px;padding:36px 24px;text-align:center;max-width:460px;margin:32px auto;box-shadow:var(--shadow-sm);">
+              <h2 style="margin:0 0 8px;font-size:18px;">Link Expired or Unavailable</h2>
+              <p class="muted" style="margin:0 0 18px;">${escapeHtml(data.error || 'This shared link has expired (3-hour limit) or does not exist.')}</p>
+              <a href="/" class="ios-btn-primary">Go to Spac2 File</a>
+            </div>
+          `;
+        }
         return;
       }
 
-      const expDate = new Date(Number(data.expiresAt) * 1000).toLocaleString();
+      state.shareMode.targetType = data.targetType;
+      state.shareMode.expiresAt = data.expiresAt;
+      state.shareMode.rootFolder = data.rootFolder || null;
+      state.shareMode.currentFolderId = data.currentFolderId || null;
+
       if (data.targetType === 'file') {
-        const f = data.file;
-        const meta = fileTypeMeta(f.mime_type, f.name);
-        const dlUrl = `${API_BASE}/api/shares/${encodeURIComponent(token)}/download`;
-        card.innerHTML = `
-          <div style="display:flex;align-items:center;gap:14px;margin-bottom:18px;">
-            <span class="item-squircle ${meta.cls}">${meta.svg}</span>
-            <div>
-              <h2 style="margin:0;font-size:17px;">${escapeHtml(f.name)}</h2>
-              <p class="muted">${formatBytes(f.size_bytes)} • Expires ${escapeHtml(expDate)}</p>
-            </div>
-          </div>
-          <a href="${dlUrl}" rel="nofollow noopener noreferrer" class="ios-btn-primary">${SVG.download}<span>Decrypt &amp; Download</span></a>
-        `;
+        state.folders = [];
+        state.files = data.file ? [data.file] : [];
+        state.breadcrumbs = [{ id: '', name: `Shared: ${data.file?.name || 'File'}` }];
       } else {
-        const filesHtml = (data.files || [])
-          .map((f) => {
-            const meta = fileTypeMeta(f.mime_type, f.name);
-            const dlUrl = `${API_BASE}/api/shares/${encodeURIComponent(token)}/download?fileId=${encodeURIComponent(f.id)}`;
-            return `
-              <div class="item-card" style="flex-direction:row;align-items:center;justify-content:space-between;">
-                <div class="item-top">
-                  <span class="item-squircle ${meta.cls}">${meta.svg}</span>
-                  <div class="item-info">
-                    <div class="item-name">${escapeHtml(f.name)}</div>
-                    <div class="item-meta">${formatBytes(f.size_bytes)}</div>
-                  </div>
-                </div>
-                <a href="${dlUrl}" rel="nofollow noopener noreferrer" class="ios-btn-primary">${SVG.download}<span>Download</span></a>
-              </div>
-            `;
-          })
-          .join('');
-        card.innerHTML = `
-          <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;">
-            <span class="item-squircle folder">${SVG.folder}</span>
-            <div>
-              <h2 style="margin:0;font-size:17px;">${escapeHtml(data.rootFolder.name)}</h2>
-              <p class="muted">Shared folder • Expires ${escapeHtml(expDate)}</p>
-            </div>
-          </div>
-          <div class="items-list">${filesHtml || '<p class="muted">Folder is empty.</p>'}</div>
-        `;
+        state.folders = data.folders || [];
+        state.files = data.files || [];
+        state.breadcrumbs = data.breadcrumbs || (data.rootFolder ? [{ id: data.rootFolder.id, name: data.rootFolder.name }] : []);
       }
+
+      const expText = data.expiresAt ? `Expires ${new Date(data.expiresAt * 1000).toLocaleTimeString()}` : 'View-only';
+      if ($('storageText')) $('storageText').textContent = expText;
+      if ($('fileCountText')) $('fileCountText').textContent = 'Shared Drive (View-Only)';
+
+      renderBreadcrumbs();
+      renderItems();
     } catch (err) {
-      card.innerHTML = `<h3>Error</h3><p class="muted">${escapeHtml(err.message)}</p>`;
+      if (container) {
+        container.className = 'items-list';
+        container.innerHTML = `<div style="padding:24px;text-align:center;color:var(--danger);">${escapeHtml(err.message)}</div>`;
+      }
     }
+  }
+
+  async function saveSharedItemToMyDrive(itemType, itemId, label = 'item') {
+    if (!state.shareMode) return;
+    if (!getAuthToken()) {
+      redirectToLogin();
+      return;
+    }
+    try {
+      await apiFetch(`/api/shares/${encodeURIComponent(state.shareMode.token)}/save`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ itemType, itemId }),
+      });
+      showToast(`Added "${label}" to My Drive`);
+    } catch (err) {
+      showToast(err.message);
+    }
+  }
+
+  async function initShareView(token) {
+    const robotsMeta = document.querySelector('meta[name="robots"]');
+    if (robotsMeta) robotsMeta.setAttribute('content', 'noindex, nofollow');
+
+    state.shareMode = { token, targetType: null, rootFolder: null, currentFolderId: null, expiresAt: 0 };
+    $('shareView').classList.add('hidden');
+    $('appShell').classList.remove('hidden');
+    $('authBanner')?.classList.add('hidden');
+    $('btnNew')?.classList.add('hidden');
+    $('mobileFabNew')?.classList.add('hidden');
+    $('btnEmptyTrash')?.classList.add('hidden');
+
+    bindEvents();
+    loadProfile().catch(() => {});
+    await loadSharedFolder(null);
   }
 
   /* -------------------- Auth & Profile -------------------- */
@@ -699,6 +731,16 @@
 
     const lastCrumb = state.breadcrumbs[state.breadcrumbs.length - 1];
     if (titleEl) titleEl.textContent = lastCrumb ? lastCrumb.name : 'My Drive';
+    if (state.shareMode) {
+      let html = '';
+      state.breadcrumbs.forEach((c, idx) => {
+        const isLast = idx === state.breadcrumbs.length - 1;
+        html += `${idx > 0 ? '<span class="crumb-sep">/</span>' : ''}<button type="button" class="crumb-btn ${isLast ? 'active' : ''}" data-folder="${escapeHtml(c.id)}">${escapeHtml(c.name)}</button>`;
+      });
+      el.innerHTML = html;
+      return;
+    }
+
     let html = `<button type="button" class="crumb-btn ${!state.folderId ? 'active' : ''}" data-folder="">My Drive</button>`;
     state.breadcrumbs.forEach((c, idx) => {
       const isLast = idx === state.breadcrumbs.length - 1;
@@ -711,27 +753,31 @@
     const m = String(mimeType || '').toLowerCase();
     const n = String(fileName || '').toLowerCase();
     if (m === 'image/svg+xml' || n.endsWith('.svg')) return false;
-    return m.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(n);
+    return m.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|avif|ico|tiff?)$/i.test(n);
   }
 
   function hydrateImageThumbnails() {
     const token = getAuthToken();
-    if (!token || !state.user) return;
+    if (!state.shareMode && (!token || !state.user)) return;
     document.querySelectorAll('[data-thumb-id]').forEach((el) => {
       const id = el.dataset.thumbId;
       if (!id || thumbCache.has(id) || thumbInFlight.has(id)) return;
       thumbInFlight.add(id);
-      fetch(`${API_BASE}/api/files/${encodeURIComponent(id)}/download?inline=1`, {
-        headers: { Authorization: `Bearer ${token}` },
-      })
+      const url = state.shareMode
+        ? (state.shareMode.targetType === 'file'
+          ? `${API_BASE}/api/shares/${encodeURIComponent(state.shareMode.token)}/download?inline=1`
+          : `${API_BASE}/api/shares/${encodeURIComponent(state.shareMode.token)}/download?fileId=${encodeURIComponent(id)}&inline=1`)
+        : `${API_BASE}/api/files/${encodeURIComponent(id)}/download?inline=1`;
+      const headers = state.shareMode ? {} : { Authorization: `Bearer ${token}` };
+      fetch(url, { headers })
         .then((res) => (res.ok ? res.blob() : null))
         .then((blob) => {
-          if (!blob || !state.user) return;
-          const url = URL.createObjectURL(blob);
-          thumbCache.set(id, url);
+          if (!blob) return;
+          const bUrl = URL.createObjectURL(blob);
+          thumbCache.set(id, bUrl);
           const target = document.querySelector(`[data-thumb-id="${CSS.escape(id)}"]`);
           if (target) {
-            target.innerHTML = `<img class="item-thumb" src="${url}" alt="" loading="lazy" />`;
+            target.innerHTML = `<img class="item-thumb" src="${bUrl}" alt="" loading="lazy" />`;
           }
         })
         .catch(() => {})
@@ -745,7 +791,10 @@
     const container = $('itemsContainer');
     container.className = state.viewMode === 'list' ? 'items-list' : 'items-grid';
 
-    const hasItems = state.uploadingItems.length > 0 || state.folders.length > 0 || state.files.length > 0;
+    const visibleUploads = state.uploadingItems.filter(
+      (u) => state.view === 'all' && (u.targetFolderId || null) === (state.folderId || null)
+    );
+    const hasItems = visibleUploads.length > 0 || state.folders.length > 0 || state.files.length > 0;
     const emptyTrashBtn = $('btnEmptyTrash');
     if (emptyTrashBtn) {
       emptyTrashBtn.classList.toggle('hidden', !(state.view === 'trash' && (state.folders.length > 0 || state.files.length > 0)));
@@ -756,7 +805,7 @@
       return;
     }
 
-    const uploadingCards = state.uploadingItems.map((u) => {
+    const uploadingCards = visibleUploads.map((u) => {
       const meta = fileTypeMeta(u.mimeType, u.name);
       const r = 14;
       const circ = 2 * Math.PI * r;
@@ -765,9 +814,23 @@
       const thumbHtml = u.thumbUrl
         ? `<img class="item-thumb" src="${u.thumbUrl}" alt="${escapeHtml(u.name)}" />`
         : meta.svg;
-      const statusLabel = pct >= 100
-        ? `Encrypting... (${formatBytes(u.totalBytes)})`
-        : `${formatBytes(u.loadedBytes)} / ${formatBytes(u.totalBytes)}`;
+
+      const isQueued = u.status === 'queued';
+      const statusLabel = isQueued
+        ? `Waiting • ${formatBytes(u.totalBytes)}`
+        : (pct >= 100
+          ? `Encrypting... (${formatBytes(u.totalBytes)})`
+          : `${formatBytes(u.loadedBytes)} / ${formatBytes(u.totalBytes)}`);
+
+      const rightIndicator = isQueued
+        ? `<div class="upload-wait-badge" data-upload-indicator title="Waiting in queue">${SVG.clock}</div>`
+        : `<div class="upload-ring-wrap" data-upload-indicator title="${pct}%">
+             <svg class="upload-ring-svg" viewBox="0 0 34 34">
+               <circle class="upload-ring-track" cx="17" cy="17" r="${r}" />
+               <circle class="upload-ring-fill" data-upload-ring cx="17" cy="17" r="${r}" stroke-dasharray="${circ.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}" />
+             </svg>
+             <span class="upload-ring-pct" data-upload-pct>${pct}%</span>
+           </div>`;
 
       return `
         <div class="item-card is-uploading" data-upload-id="${escapeHtml(u.tempId)}">
@@ -779,13 +842,7 @@
                 <div class="item-meta" data-upload-meta>${statusLabel}</div>
               </div>
             </div>
-            <div class="upload-ring-wrap" title="${pct}%">
-              <svg class="upload-ring-svg" viewBox="0 0 34 34">
-                <circle class="upload-ring-track" cx="17" cy="17" r="${r}" />
-                <circle class="upload-ring-fill" data-upload-ring cx="17" cy="17" r="${r}" stroke-dasharray="${circ.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}" />
-              </svg>
-              <span class="upload-ring-pct" data-upload-pct>${pct}%</span>
-            </div>
+            ${rightIndicator}
           </div>
         </div>
       `;
@@ -882,14 +939,30 @@
     const offset = circ - (pct / 100) * circ;
 
     const ring = card.querySelector('[data-upload-ring]');
+    if (!ring && item.status === 'uploading') {
+      const ind = card.querySelector('[data-upload-indicator]');
+      if (ind) {
+        ind.outerHTML = `
+          <div class="upload-ring-wrap" data-upload-indicator title="${pct}%">
+            <svg class="upload-ring-svg" viewBox="0 0 34 34">
+              <circle class="upload-ring-track" cx="17" cy="17" r="${r}" />
+              <circle class="upload-ring-fill" data-upload-ring cx="17" cy="17" r="${r}" stroke-dasharray="${circ.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}" />
+            </svg>
+            <span class="upload-ring-pct" data-upload-pct>${pct}%</span>
+          </div>`;
+      }
+    }
+    const ringEl = card.querySelector('[data-upload-ring]');
     const pctEl = card.querySelector('[data-upload-pct]');
     const metaEl = card.querySelector('[data-upload-meta]');
-    if (ring) ring.style.strokeDashoffset = offset.toFixed(2);
+    if (ringEl) ringEl.style.strokeDashoffset = offset.toFixed(2);
     if (pctEl) pctEl.textContent = `${pct}%`;
     if (metaEl) {
-      metaEl.textContent = pct >= 100
-        ? `Encrypting... (${formatBytes(item.totalBytes)})`
-        : `${formatBytes(item.loadedBytes)} / ${formatBytes(item.totalBytes)}`;
+      metaEl.textContent = item.status === 'queued'
+        ? `Waiting • ${formatBytes(item.totalBytes)}`
+        : (pct >= 100
+          ? `Encrypting... (${formatBytes(item.totalBytes)})`
+          : `${formatBytes(item.loadedBytes)} / ${formatBytes(item.totalBytes)}`);
     }
   }
 
@@ -929,21 +1002,41 @@
     });
   }
 
-  async function uploadSingleFile(file, targetFolderId = null) {
+  async function runWithConcurrency(items, limit, worker) {
+    const queue = Array.from(items);
+    const workers = Array.from({ length: Math.min(limit, queue.length) }, async () => {
+      while (queue.length) {
+        const next = queue.shift();
+        await worker(next);
+      }
+    });
+    await Promise.all(workers);
+  }
+
+  const bgUploadQueue = [];
+  let bgActiveWorkers = 0;
+  let bgPendingBatchCount = 0;
+  const BG_UPLOAD_CONCURRENCY = 4;
+
+  function createQueuedUploadItem(file, targetFolderId = null) {
     const tempId = `up-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const thumbUrl = isPreviewableImage(file.type, file.name) ? URL.createObjectURL(file) : '';
-    const uploadItem = {
+    return {
       tempId,
+      targetFolderId: targetFolderId || null,
       name: file.name,
       mimeType: file.type,
       loadedBytes: 0,
       totalBytes: file.size || 0,
       percent: 0,
+      status: 'queued',
       thumbUrl,
     };
+  }
 
-    state.uploadingItems.unshift(uploadItem);
-    renderItems();
+  async function processQueuedUpload(file, targetFolderId, uploadItem) {
+    uploadItem.status = 'uploading';
+    updateUploadingCardDom(uploadItem);
 
     try {
       const res = await uploadFileWithXhr(file, targetFolderId, (loaded, total) => {
@@ -952,21 +1045,55 @@
         uploadItem.percent = total > 0 ? Math.round((loaded / total) * 100) : 100;
         updateUploadingCardDom(uploadItem);
       });
-      if (res?.file?.id && thumbUrl) {
-        thumbCache.set(res.file.id, thumbUrl);
-      } else if (thumbUrl) {
-        try { URL.revokeObjectURL(thumbUrl); } catch {}
+      if (res?.file?.id && uploadItem.thumbUrl) {
+        thumbCache.set(res.file.id, uploadItem.thumbUrl);
+      } else if (uploadItem.thumbUrl) {
+        try { URL.revokeObjectURL(uploadItem.thumbUrl); } catch {}
+      }
+      if (res?.file && state.view === 'all' && (res.file.folder_id || null) === (state.folderId || null)) {
+        state.files.unshift(res.file);
       }
       return res;
     } catch (err) {
-      if (thumbUrl) {
-        try { URL.revokeObjectURL(thumbUrl); } catch {}
+      if (uploadItem.thumbUrl) {
+        try { URL.revokeObjectURL(uploadItem.thumbUrl); } catch {}
       }
-      throw err;
+      showToast(err.message);
     } finally {
-      state.uploadingItems = state.uploadingItems.filter((x) => x.tempId !== tempId);
+      state.uploadingItems = state.uploadingItems.filter((x) => x.tempId !== uploadItem.tempId);
       renderItems();
     }
+  }
+
+  function pumpBackgroundUploadQueue() {
+    while (bgActiveWorkers < BG_UPLOAD_CONCURRENCY && bgUploadQueue.length > 0) {
+      const job = bgUploadQueue.shift();
+      bgActiveWorkers += 1;
+      processQueuedUpload(job.file, job.targetFolderId, job.uploadItem)
+        .finally(() => {
+          bgActiveWorkers -= 1;
+          bgPendingBatchCount = Math.max(0, bgPendingBatchCount - 1);
+          if (bgUploadQueue.length > 0) {
+            pumpBackgroundUploadQueue();
+          } else if (bgActiveWorkers === 0 && bgPendingBatchCount === 0) {
+            loadProfile().catch(() => {});
+          }
+        });
+    }
+  }
+
+  function enqueueBackgroundUploads(entries) {
+    if (!entries.length) return;
+    const batch = entries.map((e) => ({
+      file: e.file,
+      targetFolderId: e.targetFolderId || null,
+      uploadItem: createQueuedUploadItem(e.file, e.targetFolderId || null),
+    }));
+    state.uploadingItems.unshift(...batch.map((b) => b.uploadItem));
+    bgPendingBatchCount += batch.length;
+    bgUploadQueue.push(...batch);
+    renderItems();
+    pumpBackgroundUploadQueue();
   }
 
   async function uploadFolderFileList(fileList, baseParentId = (state.view === 'all' ? state.folderId : null)) {
@@ -978,36 +1105,38 @@
     if (!files.length) return;
 
     const folderMap = new Map();
-    const ensureFolderPath = async (parts) => {
-      let parentId = baseParentId || null;
+    const ensureFolderPath = (parts) => {
+      let chain = Promise.resolve(baseParentId || null);
       let acc = '';
       for (const part of parts) {
-        acc = acc ? `${acc}/${part}` : part;
-        if (folderMap.has(acc)) {
-          parentId = folderMap.get(acc);
-        } else {
-          const res = await apiFetch('/api/folders', {
+        const curAcc = acc ? `${acc}/${part}` : part;
+        acc = curAcc;
+        chain = chain.then((parentId) => {
+          if (folderMap.has(curAcc)) return folderMap.get(curAcc);
+          const p = apiFetch('/api/folders', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ name: part, parentId }),
-          });
-          parentId = res?.folder?.id || null;
-          folderMap.set(acc, parentId);
-        }
+          }).then((res) => res?.folder?.id || null);
+          folderMap.set(curAcc, p);
+          return p;
+        });
       }
-      return parentId;
+      return chain;
     };
 
-    let uploaded = 0;
-    for (const file of files) {
-      const rel = file.webkitRelativePath || file.name;
-      const segments = rel.split('/').filter(Boolean);
-      const dirParts = segments.slice(0, -1);
-      const targetFolderId = dirParts.length ? await ensureFolderPath(dirParts) : (baseParentId || null);
-      await uploadSingleFile(file, targetFolderId);
-      uploaded += 1;
-    }
-    await Promise.all([loadProfile(), loadItems(true)]);
+    const tasks = await Promise.all(
+      files.map(async (file) => {
+        const rel = file.webkitRelativePath || file.name;
+        const segments = rel.split('/').filter(Boolean);
+        const dirParts = segments.slice(0, -1);
+        const targetFolderId = dirParts.length ? await ensureFolderPath(dirParts) : (baseParentId || null);
+        return { file, targetFolderId };
+      })
+    );
+
+    enqueueBackgroundUploads(tasks);
+    loadItems(true).catch(() => {});
   }
 
   async function uploadFiles(fileList, targetFolderId = (state.view === 'all' ? state.folderId : null)) {
@@ -1018,10 +1147,7 @@
     const files = Array.from(fileList || []);
     if (!files.length) return;
 
-    for (const file of files) {
-      await uploadSingleFile(file, targetFolderId);
-    }
-    await Promise.all([loadProfile(), loadItems(true)]);
+    enqueueBackgroundUploads(files.map((file) => ({ file, targetFolderId })));
   }
 
   function readAllDirectoryEntries(dirReader) {
@@ -1044,11 +1170,10 @@
     return new Promise((resolve, reject) => fileEntry.file(resolve, reject));
   }
 
-  async function uploadEntryTree(entry, parentFolderId, stats) {
+  async function collectEntryUploadTasks(entry, parentFolderId, tasks) {
     if (entry.isFile) {
       const file = await fileFromEntry(entry);
-      await uploadSingleFile(file, parentFolderId);
-      stats.files += 1;
+      tasks.push({ file, targetFolderId: parentFolderId || null });
       return;
     }
     if (entry.isDirectory) {
@@ -1058,11 +1183,8 @@
         body: JSON.stringify({ name: entry.name, parentId: parentFolderId || null }),
       });
       const createdId = res?.folder?.id || null;
-      stats.folders += 1;
       const children = await readAllDirectoryEntries(entry.createReader());
-      for (const child of children) {
-        await uploadEntryTree(child, createdId, stats);
-      }
+      await Promise.all(children.map((child) => collectEntryUploadTasks(child, createdId, tasks)));
     }
   }
 
@@ -1083,11 +1205,12 @@
       return;
     }
 
-    const stats = { files: 0, folders: 0 };
-    for (const entry of entries) {
-      await uploadEntryTree(entry, targetFolderId, stats);
+    const tasks = [];
+    await Promise.all(entries.map((entry) => collectEntryUploadTasks(entry, targetFolderId, tasks)));
+    if (tasks.length) {
+      enqueueBackgroundUploads(tasks);
+      loadItems(true).catch(() => {});
     }
-    await Promise.all([loadProfile(), loadItems(true)]);
   }
 
   function setItemSyncing(id, isSyncing) {
@@ -1319,8 +1442,13 @@
 
   async function downloadFile(id, name) {
     const token = getAuthToken();
-    const res = await fetch(`${API_BASE}/api/files/${encodeURIComponent(id)}/download`, {
-      headers: { Authorization: `Bearer ${token}` },
+    const url = state.shareMode
+      ? (state.shareMode.targetType === 'file'
+        ? `${API_BASE}/api/shares/${encodeURIComponent(state.shareMode.token)}/download`
+        : `${API_BASE}/api/shares/${encodeURIComponent(state.shareMode.token)}/download?fileId=${encodeURIComponent(id)}`)
+      : `${API_BASE}/api/files/${encodeURIComponent(id)}/download`;
+    const res = await fetch(url, {
+      headers: state.shareMode ? {} : { Authorization: `Bearer ${token}` },
     });
     if (!res.ok) throw new Error('Download failed');
     const blob = await res.blob();
@@ -1331,7 +1459,17 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   }
 
+  let activePreviewBlobUrl = '';
+
+  function revokeActivePreview() {
+    if (activePreviewBlobUrl) {
+      try { URL.revokeObjectURL(activePreviewBlobUrl); } catch {}
+      activePreviewBlobUrl = '';
+    }
+  }
+
   async function previewFile(file) {
+    revokeActivePreview();
     state.previewFileId = file.id;
     $('previewTitle').textContent = file.name;
     const body = $('previewBody');
@@ -1339,8 +1477,13 @@
     $('previewModal').classList.remove('hidden');
 
     const token = getAuthToken();
-    const res = await fetch(`${API_BASE}/api/files/${encodeURIComponent(file.id)}/download?inline=1`, {
-      headers: { Authorization: `Bearer ${token}` },
+    const dlUrl = state.shareMode
+      ? (state.shareMode.targetType === 'file'
+        ? `${API_BASE}/api/shares/${encodeURIComponent(state.shareMode.token)}/download?inline=1`
+        : `${API_BASE}/api/shares/${encodeURIComponent(state.shareMode.token)}/download?fileId=${encodeURIComponent(file.id)}&inline=1`)
+      : `${API_BASE}/api/files/${encodeURIComponent(file.id)}/download?inline=1`;
+    const res = await fetch(dlUrl, {
+      headers: state.shareMode ? {} : { Authorization: `Bearer ${token}` },
     });
     if (!res.ok) {
       body.innerHTML = '<p class="muted">Unable to decrypt preview.</p>';
@@ -1348,11 +1491,26 @@
     }
 
     const mime = (file.mime_type || '').toLowerCase();
-    if (mime.startsWith('image/') && mime !== 'image/svg+xml' && !file.name.toLowerCase().endsWith('.svg')) {
+    const lowerName = (file.name || '').toLowerCase();
+
+    if (isPreviewableImage(mime, lowerName)) {
       const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      body.innerHTML = `<img src="${url}" alt="${escapeHtml(file.name)}" />`;
-    } else if (mime.startsWith('text/') || mime === 'image/svg+xml' || /\.(md|json|js|ts|html|css|txt|svg)$/i.test(file.name)) {
+      activePreviewBlobUrl = URL.createObjectURL(blob);
+      body.innerHTML = `<img src="${activePreviewBlobUrl}" alt="${escapeHtml(file.name)}" />`;
+    } else if (mime.startsWith('video/') || /\.(mp4|webm|mov|m4v|mkv|ogv)$/i.test(lowerName)) {
+      const blob = await res.blob();
+      activePreviewBlobUrl = URL.createObjectURL(blob);
+      body.innerHTML = `<video controls playsinline autoplay src="${activePreviewBlobUrl}" style="max-width:100%;max-height:65vh;border-radius:14px;background:#000;"></video>`;
+    } else if (mime.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|aac|flac|opus)$/i.test(lowerName)) {
+      const blob = await res.blob();
+      activePreviewBlobUrl = URL.createObjectURL(blob);
+      body.innerHTML = `<audio controls autoplay src="${activePreviewBlobUrl}" style="width:100%;max-width:440px;"></audio>`;
+    } else if (mime === 'application/pdf' || lowerName.endsWith('.pdf')) {
+      const blob = await res.blob();
+      const pdfBlob = blob.type === 'application/pdf' ? blob : new Blob([blob], { type: 'application/pdf' });
+      activePreviewBlobUrl = URL.createObjectURL(pdfBlob);
+      body.innerHTML = `<iframe src="${activePreviewBlobUrl}" title="${escapeHtml(file.name)}" style="width:100%;height:66vh;border:none;border-radius:14px;background:#fff;"></iframe>`;
+    } else if (mime.startsWith('text/') || mime === 'image/svg+xml' || /\.(md|json|js|ts|html|css|txt|svg|py|sql|csv|xml|log|yml|yaml|sh|env)$/i.test(lowerName)) {
       const text = await res.text();
       body.innerHTML = `<pre>${escapeHtml(text.slice(0, 50000))}</pre>`;
     } else {
@@ -1433,6 +1591,10 @@
     }
 
     function switchView(view) {
+      if (state.shareMode) {
+        window.location.href = '/';
+        return;
+      }
       document.querySelectorAll('.nav-item, .tabbar-item').forEach((n) => {
         n.classList.toggle('active', n.dataset.view === view);
       });
@@ -1447,6 +1609,10 @@
     $('breadcrumbs').onclick = (e) => {
       const btn = e.target.closest('.crumb-btn[data-folder]');
       if (!btn) return;
+      if (state.shareMode) {
+        if (btn.dataset.folder) loadSharedFolder(btn.dataset.folder);
+        return;
+      }
       state.folderId = btn.dataset.folder || null;
       loadItems().catch((err) => showToast(err.message));
     };
@@ -1645,9 +1811,17 @@
     async function runItemAction(act, id) {
       try {
         if (act === 'open-folder') {
+          if (state.shareMode) {
+            await loadSharedFolder(id);
+            return;
+          }
           state.view = 'all';
           state.folderId = id;
           await loadItems();
+        } else if (act === 'save-to-drive-folder' || act === 'save-to-drive-file') {
+          const isFolder = act === 'save-to-drive-folder';
+          const item = (isFolder ? state.folders : state.files).find((x) => x.id === id);
+          await saveSharedItemToMyDrive(isFolder ? 'folder' : 'file', id, item?.name || 'item');
         } else if (act === 'preview-file') {
           const f = state.files.find((x) => x.id === id);
           if (f) await previewFile(f);
@@ -1756,7 +1930,26 @@
       const isTrash = state.view === 'trash';
       let itemsHtml = `<div class="ctx-handle"></div><div class="ctx-header">${escapeHtml(item.name)}</div>`;
 
-      if (isTrash) {
+      if (state.shareMode) {
+        if (isFolder) {
+          itemsHtml += `
+            <div class="ctx-group">
+              <button type="button" class="ctx-item" data-ctx-act="open-folder">${SVG.folder}<span>Open Folder</span></button>
+              <button type="button" class="ctx-item" data-ctx-act="save-to-drive-folder">${SVG.folderPlus}<span>Add to My Drive</span></button>
+              <button type="button" class="ctx-item" data-ctx-act="info-folder">${SVG.info}<span>Folder Info</span></button>
+            </div>
+          `;
+        } else {
+          itemsHtml += `
+            <div class="ctx-group">
+              <button type="button" class="ctx-item" data-ctx-act="preview-file">${SVG.file}<span>Preview</span></button>
+              <button type="button" class="ctx-item" data-ctx-act="download-file">${SVG.download}<span>Download</span></button>
+              <button type="button" class="ctx-item" data-ctx-act="save-to-drive-file">${SVG.folderPlus}<span>Add to My Drive</span></button>
+              <button type="button" class="ctx-item" data-ctx-act="info-file">${SVG.info}<span>File Info</span></button>
+            </div>
+          `;
+        }
+      } else if (isTrash) {
         itemsHtml += `
           <div class="ctx-group">
             <button type="button" class="ctx-item" data-ctx-act="${isFolder ? 'restore-folder' : 'restore-file'}">${SVG.restore}<span>Restore</span></button>
@@ -2051,8 +2244,23 @@
       if (f) downloadFile(f.id, f.name).catch((err) => showToast(err.message));
     };
 
+    const closeModalById = (id) => {
+      if (id === 'previewModal') {
+        revokeActivePreview();
+        $('previewBody').innerHTML = '';
+      }
+      $(id)?.classList.add('hidden');
+    };
+
     document.querySelectorAll('[data-close]').forEach((btn) => {
-      btn.onclick = () => $(btn.dataset.close).classList.add('hidden');
+      btn.onclick = () => closeModalById(btn.dataset.close);
+    });
+
+    document.querySelectorAll('.modal-backdrop').forEach((backdrop) => {
+      if (backdrop.id === 'actionDialogModal') return;
+      backdrop.addEventListener('click', (e) => {
+        if (e.target === backdrop) closeModalById(backdrop.id);
+      });
     });
 
     const emptyTrashBtn = $('btnEmptyTrash');
@@ -2260,15 +2468,15 @@
         <div class="ctx-header">${state.view === 'all' ? 'Current Folder' : 'Drive Actions'}</div>
         <div class="ctx-quick-grid">
           <button type="button" class="ctx-quick-tile" data-stage-act="new-folder">
-            <span class="ctx-quick-ico">${SVG.folder}</span>
+            <span class="ctx-quick-ico">${SVG.folderPlus}</span>
             <span>New Folder</span>
           </button>
           <button type="button" class="ctx-quick-tile" data-stage-act="upload-file">
-            <span class="ctx-quick-ico">${SVG.file}</span>
+            <span class="ctx-quick-ico">${SVG.uploadFile}</span>
             <span>Upload File</span>
           </button>
           <button type="button" class="ctx-quick-tile" data-stage-act="upload-folder">
-            <span class="ctx-quick-ico">${SVG.folder}</span>
+            <span class="ctx-quick-ico">${SVG.uploadFolder}</span>
             <span>Upload Folder</span>
           </button>
         </div>

@@ -436,8 +436,7 @@ async function addNotification(env, userId, title, message, type = "info") {
 function sanitizeName(name, fallback = "Untitled") {
   const cleaned = String(name || "")
     .replace(/[\\/:*?"<>|\x00-\x1f]/g, "_")
-    .trim()
-    .slice(0, 180);
+    .trim();
   return cleaned || fallback;
 }
 
@@ -757,7 +756,7 @@ export default {
             });
           } else {
             const folder = await env.DB.prepare(
-              "SELECT id, name, created_at FROM file_folders WHERE id = ? AND user_id = ? AND is_trashed = 0"
+              "SELECT id, name, color, created_at FROM file_folders WHERE id = ? AND user_id = ? AND is_trashed = 0"
             )
               .bind(share.target_id, share.user_id)
               .first();
@@ -768,7 +767,7 @@ export default {
             if (!allowed) return errRes(request, 403, "Folder outside share scope");
 
             const folders = await env.DB.prepare(
-              "SELECT id, name, created_at FROM file_folders WHERE user_id = ? AND parent_id = ? AND is_trashed = 0 ORDER BY name ASC"
+              "SELECT id, name, color, created_at FROM file_folders WHERE user_id = ? AND parent_id = ? AND is_trashed = 0 ORDER BY name ASC"
             )
               .bind(share.user_id, subFolderId)
               .all();
@@ -778,11 +777,28 @@ export default {
               .bind(share.user_id, subFolderId)
               .all();
 
+            const crumbs = [];
+            let cur = subFolderId;
+            let guard = 0;
+            while (cur && guard < 25) {
+              const cf = await env.DB.prepare(
+                "SELECT id, parent_id, name FROM file_folders WHERE id = ? AND user_id = ? AND is_trashed = 0"
+              )
+                .bind(cur, share.user_id)
+                .first();
+              if (!cf) break;
+              crumbs.unshift({ id: cf.id, name: cf.name });
+              if (cf.id === share.target_id) break;
+              cur = cf.parent_id;
+              guard++;
+            }
+
             return jsonRes(request, {
               ok: true,
               targetType: "folder",
               rootFolder: folder,
               currentFolderId: subFolderId,
+              breadcrumbs: crumbs,
               expiresAt: share.expires_at,
               remainingSeconds: Number(share.expires_at) - nowSec,
               folders: folders.results || [],
@@ -816,6 +832,129 @@ export default {
 
           return safeDownloadResponse(request, plain, fileRow, false);
         }
+      }
+
+      // POST /api/shares/:token/save (Add shared file/folder to authenticated user's My Drive)
+      if (path.startsWith("/api/shares/") && path.endsWith("/save") && method === "POST") {
+        const recipient = await authenticateUser(request, env, url);
+        if (!recipient) return errRes(request, 401, "Please sign in with Spac2 to save to My Drive");
+        const recipientUid = recipient.user_id;
+
+        const token = decodeURIComponent(path.slice("/api/shares/".length, -"/save".length));
+        const nowSec = Math.floor(Date.now() / 1000);
+        const share = await env.DB.prepare("SELECT * FROM file_shares WHERE token = ?").bind(token).first();
+        if (!share) return errRes(request, 404, "Share link not found");
+        if (nowSec >= Number(share.expires_at)) {
+          await env.DB.prepare("DELETE FROM file_shares WHERE token = ?").bind(token).run();
+          return errRes(request, 410, "Share link has expired");
+        }
+
+        const body = await request.json().catch(() => ({}));
+        const itemType = body.itemType === "folder" ? "folder" : (body.itemType === "file" ? "file" : share.target_type);
+        const itemId = body.itemId ? String(body.itemId) : share.target_id;
+
+        const quotaBytes = Number(env.FREE_QUOTA_BYTES || DEFAULT_FREE_QUOTA_BYTES);
+        const usageRow = await env.DB.prepare(
+          "SELECT COALESCE(SUM(size_bytes), 0) AS usedBytes FROM file_items WHERE user_id = ?"
+        )
+          .bind(recipientUid)
+          .first();
+        let currentUsed = Number(usageRow?.usedBytes || 0);
+
+        const copySharedFileToUser = async (srcFile, destFolderId) => {
+          if (currentUsed + Number(srcFile.size_bytes || 0) > quotaBytes) {
+            throw new Error("Storage quota exceeded (1 GB free limit).");
+          }
+          const plain = await decryptFileFromR2(env, srcFile);
+          if (!plain) throw new Error("Shared file data missing");
+          const newId = crypto.randomUUID();
+          const encRes = await encryptFileForR2(env, recipientUid, newId, plain);
+          const r2Key = `vault/${recipientUid}/${newId}.enc`;
+          await env.FILE_BUCKET.put(r2Key, encRes.ciphertext, {
+            httpMetadata: { contentType: "application/octet-stream" },
+            customMetadata: { encrypted: "aes-256-gcm", userId: String(recipientUid) },
+          });
+          await env.DB.prepare(
+            `INSERT INTO file_items (
+              id, user_id, folder_id, name, mime_type, size_bytes, encrypted_size_bytes,
+              r2_key, wrapped_dek, dek_iv, file_iv, sha256_plain
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          )
+            .bind(
+              newId,
+              recipientUid,
+              destFolderId,
+              srcFile.name,
+              srcFile.mime_type,
+              srcFile.size_bytes,
+              encRes.ciphertext.byteLength,
+              r2Key,
+              encRes.wrappedDek,
+              encRes.dekIv,
+              encRes.fileIv,
+              encRes.sha256Plain
+            )
+            .run();
+          currentUsed += Number(srcFile.size_bytes || 0);
+        };
+
+        const copySharedFolderRecursive = async (srcFolderId, destParentId) => {
+          const srcFolder = await env.DB.prepare(
+            "SELECT id, name, color FROM file_folders WHERE id = ? AND user_id = ? AND is_trashed = 0"
+          )
+            .bind(srcFolderId, share.user_id)
+            .first();
+          if (!srcFolder) return;
+
+          const newFolderId = crypto.randomUUID();
+          await env.DB.prepare(
+            "INSERT INTO file_folders (id, user_id, parent_id, name, color) VALUES (?, ?, ?, ?, ?)"
+          )
+            .bind(newFolderId, recipientUid, destParentId, srcFolder.name, srcFolder.color || "orange")
+            .run();
+
+          const filesRes = await env.DB.prepare(
+            "SELECT * FROM file_items WHERE user_id = ? AND folder_id = ? AND is_trashed = 0"
+          )
+            .bind(share.user_id, srcFolderId)
+            .all();
+          for (const f of filesRes.results || []) {
+            await copySharedFileToUser(f, newFolderId);
+          }
+
+          const subRes = await env.DB.prepare(
+            "SELECT id FROM file_folders WHERE user_id = ? AND parent_id = ? AND is_trashed = 0"
+          )
+            .bind(share.user_id, srcFolderId)
+            .all();
+          for (const sub of subRes.results || []) {
+            await copySharedFolderRecursive(sub.id, newFolderId);
+          }
+        };
+
+        if (itemType === "file") {
+          const srcFile = await env.DB.prepare(
+            "SELECT * FROM file_items WHERE id = ? AND user_id = ? AND is_trashed = 0"
+          )
+            .bind(itemId, share.user_id)
+            .first();
+          if (!srcFile) return errRes(request, 404, "Shared file not found");
+          if (share.target_type === "file" && srcFile.id !== share.target_id) {
+            return errRes(request, 403, "Outside share scope");
+          }
+          if (share.target_type === "folder" && !(await isFolderDescendant(env, share.user_id, share.target_id, srcFile.folder_id))) {
+            return errRes(request, 403, "Outside share scope");
+          }
+          await copySharedFileToUser(srcFile, null);
+        } else {
+          if (share.target_type !== "folder" || !(await isFolderDescendant(env, share.user_id, share.target_id, itemId))) {
+            return errRes(request, 403, "Outside share scope");
+          }
+          await copySharedFolderRecursive(itemId, null);
+        }
+
+        await addNotification(env, recipientUid, "Saved to My Drive", "Added shared item to your My Drive.", "success");
+        return jsonRes(request, { ok: true });
       }
 
       // ---- Protected User Routes ----
