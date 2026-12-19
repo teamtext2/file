@@ -12,6 +12,8 @@
   <meta name="keywords" content="Spac2 File, store documents on the cloud, cloud document storage, encrypted cloud drive, Spac2" />
   <meta name="author" content="Spac2" />
   <meta name="robots" content="index, follow" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <meta http-equiv="X-Content-Type-Options" content="nosniff" />
   <link rel="canonical" href="https://file.spac2.com/" />
 
   <!-- Open Graph / Social -->
@@ -55,7 +57,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/file.css?v=10" />
+  <link rel="stylesheet" href="css/file.css?v=14" />
   <!-- Google tag (gtag.js) -->
   <script async src="https://www.googletagmanager.com/gtag/js?id=G-JCMEMFLZ14"></script>
   <script>
@@ -165,10 +167,14 @@
           <div class="storage-box">
             <div class="storage-row">
               <span>iCloud-style Vault</span>
-              <span id="storageText">0 B</span>
+              <span id="storageText">0 B / 1.00 GB</span>
             </div>
             <div class="storage-bar"><div id="storageFill" class="storage-fill" style="width: 0%"></div></div>
             <div class="storage-sub" id="fileCountText">0 encrypted files</div>
+            <a href="https://spac2.com/acc" class="btn-upgrade-plan">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+              <span>Upgrade Plan</span>
+            </a>
           </div>
         </div>
       </div>
@@ -181,13 +187,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
         </button>
 
-        <div class="search-box">
-          <svg class="search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          <input type="text" id="searchInput" placeholder="Search files and folders" autocomplete="off" />
-          <button type="button" id="btnClearSearch" class="clear-x hidden" aria-label="Clear">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-          </button>
-        </div>
+        <div class="topbar-brand mobile-only">Spac2 File</div>
 
         <div class="topbar-actions">
           <div class="ios-segmented" role="group" aria-label="View mode">
@@ -215,6 +215,17 @@
           </div>
         </div>
       </header>
+
+      <!-- Search Bar (outside header for clean mobile & iOS layout) -->
+      <div class="search-bar-wrap">
+        <div class="search-box">
+          <svg class="search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="text" id="searchInput" placeholder="Search files and folders" autocomplete="off" />
+          <button type="button" id="btnClearSearch" class="clear-x hidden" aria-label="Clear">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+      </div>
 
       <!-- Toolbar & Breadcrumbs -->
       <div class="subbar">
@@ -373,6 +384,24 @@
     </div>
   </div>
 
+  <!-- Item Info iOS Sheet -->
+  <div id="itemInfoModal" class="modal-backdrop hidden">
+    <div class="modal-card ios-sheet">
+      <div class="sheet-handle"></div>
+      <div class="modal-head">
+        <h3 id="itemInfoTitle">Details</h3>
+        <button type="button" class="ios-icon-btn sm" data-close="itemInfoModal" aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div id="itemInfoBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Floating iOS Context Menu (PC Popover / Mobile Action Sheet) -->
+  <div id="ctxBackdrop" class="ctx-backdrop hidden"></div>
+  <div id="itemContextMenu" class="ios-context-menu hidden" role="menu"></div>
+
   <!-- Mobile iOS Floating Tab Bar -->
   <nav class="ios-tabbar mobile-only" id="mobileTabbar" aria-label="Quick navigation">
     <button type="button" class="tabbar-item active" data-view="all">
@@ -395,6 +424,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script src="js/file.js?v=7"></script>
+  <script src="js/file.js?v=12"></script>
 </body>
 </html>

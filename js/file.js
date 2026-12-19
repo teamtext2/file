@@ -26,18 +26,20 @@
     restore: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>',
     grid: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>',
     list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>',
-    palette: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>'
+    palette: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>',
+    dots: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>',
+    info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>'
   };
 
   const FOLDER_COLORS = {
-    orange: { name: 'Spac2 Orange', top: '#ffa654', bottom: '#f06c08', back: '#c95304' },
-    blue: { name: 'Sky Blue', top: '#60c5ff', bottom: '#0a84ff', back: '#005ec4' },
-    indigo: { name: 'Indigo', top: '#8f9bff', bottom: '#5856d6', back: '#3b39a8' },
-    purple: { name: 'Violet', top: '#d28eff', bottom: '#af52de', back: '#822bb0' },
-    pink: { name: 'Rose', top: '#ff7aa2', bottom: '#ff2d55', back: '#c41439' },
-    emerald: { name: 'Emerald', top: '#5ee3a1', bottom: '#10b981', back: '#048258' },
-    amber: { name: 'Gold', top: '#ffd452', bottom: '#f59e0b', back: '#b87003' },
-    slate: { name: 'Graphite', top: '#a1a1aa', bottom: '#52525b', back: '#34343a' },
+    orange: { name: 'Apricot', top: '#ffb570', bottom: '#ff9d47', back: '#ee832b' },
+    blue: { name: 'Sky Blue', top: '#7cc9ff', bottom: '#4daef8', back: '#2d8be0' },
+    indigo: { name: 'Indigo', top: '#9ea8ff', bottom: '#7b84f7', back: '#5a63d8' },
+    purple: { name: 'Lavender', top: '#d6a4ff', bottom: '#be7cf5', back: '#9e58db' },
+    pink: { name: 'Rose', top: '#ff9ab6', bottom: '#f76c95', back: '#db4b77' },
+    emerald: { name: 'Mint', top: '#7ae8b5', bottom: '#48cf91', back: '#28ab70' },
+    amber: { name: 'Warm Gold', top: '#ffe07d', bottom: '#f7c644', back: '#dba21d' },
+    slate: { name: 'Cool Gray', top: '#c4c7cf', bottom: '#9ea3ae', back: '#7d828e' },
   };
 
   function adjustHex(hex, amount) {
@@ -67,18 +69,16 @@
     const c = resolveFolderColors(colorKey);
     const gradId = `fg-${String(uid).replace(/[^a-zA-Z0-9_-]/g, '')}`;
     return `
-      <svg viewBox="0 0 64 56" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <svg viewBox="0 0 64 54" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
         <defs>
-          <linearGradient id="${gradId}" x1="32" y1="15" x2="32" y2="52" gradientUnits="userSpaceOnUse">
+          <linearGradient id="${gradId}" x1="32" y1="14" x2="32" y2="50" gradientUnits="userSpaceOnUse">
             <stop offset="0%" stop-color="${c.top}"/>
             <stop offset="100%" stop-color="${c.bottom}"/>
           </linearGradient>
         </defs>
-        <path d="M5 12C5 8.68629 7.68629 6 11 6H22.3431C23.9344 6 25.4606 6.63214 26.5858 7.75736L29.4142 10.5858C30.1644 11.3359 31.1817 11.7574 32.2426 11.7574H53C56.3137 11.7574 59 14.4437 59 17.7574V44C59 47.3137 56.3137 50 53 50H11C7.68629 50 5 47.3137 5 44V12Z" fill="${c.back}"/>
-        <rect class="folder-sheet" x="10" y="13.5" width="44" height="14" rx="4" fill="#FFFFFF" fill-opacity="0.94"/>
-        <path d="M4 20C4 16.6863 6.68629 14 10 14H54C57.3137 14 60 16.6863 60 20V45C60 48.866 56.866 52 53 52H11C7.13401 52 4 48.866 4 45V20Z" fill="url(#${gradId})"/>
-        <path d="M4 20C4 16.6863 6.68629 14 10 14H54C57.3137 14 60 16.6863 60 20V21.5C60 18.1863 57.3137 15.5 54 15.5H10C6.68629 15.5 4 18.1863 4 21.5V20Z" fill="#FFFFFF" fill-opacity="0.38"/>
-        <rect x="24" y="31" width="16" height="3.2" rx="1.6" fill="#FFFFFF" fill-opacity="0.32"/>
+        <path d="M6 12C6 8.68629 8.68629 6 12 6H22.2C23.8 6 25.3 6.65 26.4 7.8L28.8 10.2C29.55 10.95 30.55 11.4 31.6 11.4H52C55.3137 11.4 58 14.0863 58 17.4V42C58 45.3137 55.3137 48 52 48H12C8.68629 48 6 45.3137 6 42V12Z" fill="${c.back}"/>
+        <path d="M5 18.5C5 15.4624 7.46243 13 10.5 13H53.5C56.5376 13 59 15.4624 59 18.5V43.5C59 47.0899 56.0899 50 52.5 50H11.5C7.91015 50 5 47.0899 5 43.5V18.5Z" fill="url(#${gradId})"/>
+        <path d="M5 18.5C5 15.4624 7.46243 13 10.5 13H53.5C56.5376 13 59 15.4624 59 18.5V19.6C59 16.5624 56.5376 14.1 53.5 14.1H10.5C7.46243 14.1 5 16.5624 5 19.6V18.5Z" fill="#FFFFFF" fill-opacity="0.34"/>
       </svg>
     `;
   }
@@ -206,7 +206,16 @@
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function sanitizeHttpUrl(raw) {
+    const val = String(raw || '').trim();
+    if (!val) return '';
+    if (/^https?:\/\//i.test(val)) return val;
+    if (val.startsWith('/') && !val.startsWith('//')) return `${AUTH_BASE}${val}`;
+    return '';
   }
 
   async function apiFetch(path, opts = {}) {
@@ -217,9 +226,7 @@
     const data = await res.json().catch(() => ({}));
     if (res.status === 401) {
       clearAuthToken();
-      state.user = null;
-      state.lastToken = '';
-      syncAuthUI();
+      resetSessionState();
     }
     if (!res.ok || data.ok === false) {
       throw new Error(data.error || `HTTP ${res.status}`);
@@ -328,19 +335,20 @@
             const pData = await pRes.json().catch(() => ({}));
             const pu = pData?.user || pData;
             const av = pu?.avatar || pu?.avatar_url || pu?.picture || '';
-            if (av) {
-              state.user.avatar = av.startsWith('http') || av.startsWith('data:')
-                ? av
-                : `${AUTH_BASE}${av.startsWith('/') ? '' : '/'}${av}`;
+            const safeAv = sanitizeHttpUrl(av);
+            if (safeAv) {
+              state.user.avatar = safeAv;
             }
           }
         } catch {
           // Ignore avatar fallback error
         }
       }
-      $('storageText').textContent = formatBytes(data.storage?.usedBytes || 0);
+      const usedBytes = Number(data.storage?.usedBytes || 0);
+      const quotaBytes = Number(data.storage?.quotaBytes || 1073741824);
+      $('storageText').textContent = `${formatBytes(usedBytes)} / ${formatBytes(quotaBytes)}`;
       $('fileCountText').textContent = `${data.storage?.fileCount || 0} encrypted files`;
-      const pct = Math.min(100, ((data.storage?.usedBytes || 0) / (1024 * 1024 * 1024)) * 100);
+      const pct = Math.min(100, (usedBytes / quotaBytes) * 100);
       $('storageFill').style.width = `${pct.toFixed(1)}%`;
 
       const unread = Number(data.unreadNotifications || 0);
@@ -372,8 +380,9 @@
       $('userEmailLabel').textContent = state.user.email || 'spac2.com/acc';
       avatarLetter.textContent = label.slice(0, 1).toUpperCase();
 
-      if (state.user.avatar) {
-        avatarImg.src = state.user.avatar;
+      const safeAvatar = sanitizeHttpUrl(state.user.avatar);
+      if (safeAvatar) {
+        avatarImg.src = safeAvatar;
         avatarImg.classList.remove('hidden');
         avatarLetter.classList.add('hidden');
         avatarImg.onerror = () => {
@@ -395,19 +404,214 @@
     }
   }
 
+  /* -------------------- Encrypted IndexedDB Cache (TTL + Auto-Purge) -------------------- */
+  const IDB_NAME = 'spac2_file_vault_cache';
+  const IDB_STORE = 'views';
+  const IDB_TTL_MS = 15 * 60 * 1000;
+  const IDB_MAX_ENTRIES = 60;
+  let idbPromise = null;
+
+  function openCacheDb() {
+    if (!('indexedDB' in window) || !window.crypto?.subtle) return Promise.resolve(null);
+    if (idbPromise) return idbPromise;
+    idbPromise = new Promise((resolve) => {
+      try {
+        const req = indexedDB.open(IDB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(IDB_STORE)) {
+            db.createObjectStore(IDB_STORE, { keyPath: 'key' });
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+      } catch {
+        resolve(null);
+      }
+    });
+    return idbPromise;
+  }
+
+  async function deriveCacheAesKey(token, userId) {
+    const enc = new TextEncoder();
+    const material = enc.encode(`${token}::spac2-idb::${userId}`);
+    const digest = await crypto.subtle.digest('SHA-256', material);
+    return crypto.subtle.importKey('raw', digest, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+  }
+
+  async function idbGetDecrypted(cacheKey) {
+    const token = getAuthToken();
+    if (!token || !state.user?.user_id) return null;
+    const db = await openCacheDb();
+    if (!db) return null;
+
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(IDB_STORE, 'readonly');
+        const req = tx.objectStore(IDB_STORE).get(cacheKey);
+        req.onsuccess = async () => {
+          const rec = req.result;
+          if (!rec) return resolve(null);
+          if (!rec.expiresAt || Date.now() > rec.expiresAt) {
+            idbDeleteKey(cacheKey);
+            return resolve(null);
+          }
+          try {
+            const key = await deriveCacheAesKey(token, state.user.user_id);
+            const plain = await crypto.subtle.decrypt(
+              { name: 'AES-GCM', iv: new Uint8Array(rec.iv) },
+              key,
+              new Uint8Array(rec.cipher)
+            );
+            resolve(JSON.parse(new TextDecoder().decode(plain)));
+          } catch {
+            idbDeleteKey(cacheKey);
+            resolve(null);
+          }
+        };
+        req.onerror = () => resolve(null);
+      } catch {
+        resolve(null);
+      }
+    });
+  }
+
+  async function idbPutEncrypted(cacheKey, payloadObj) {
+    const token = getAuthToken();
+    if (!token || !state.user?.user_id) return;
+    const db = await openCacheDb();
+    if (!db) return;
+    try {
+      const key = await deriveCacheAesKey(token, state.user.user_id);
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const encoded = new TextEncoder().encode(JSON.stringify(payloadObj));
+      const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, encoded);
+      const now = Date.now();
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).put({
+        key: cacheKey,
+        iv: Array.from(iv),
+        cipher: Array.from(new Uint8Array(cipher)),
+        updatedAt: now,
+        expiresAt: now + IDB_TTL_MS,
+      });
+    } catch {
+      // Ignore cache write errors
+    }
+  }
+
+  async function idbDeleteKey(cacheKey) {
+    const db = await openCacheDb();
+    if (!db) return;
+    try {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).delete(cacheKey);
+    } catch {
+      // Ignore
+    }
+  }
+
+  async function pruneIdbCache() {
+    const db = await openCacheDb();
+    if (!db) return;
+    try {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      const store = tx.objectStore(IDB_STORE);
+      const req = store.getAll();
+      req.onsuccess = () => {
+        const all = req.result || [];
+        const now = Date.now();
+        const valid = [];
+        for (const item of all) {
+          if (!item.expiresAt || now > item.expiresAt) {
+            store.delete(item.key);
+          } else {
+            valid.push(item);
+          }
+        }
+        if (valid.length > IDB_MAX_ENTRIES) {
+          valid.sort((a, b) => (a.updatedAt || 0) - (b.updatedAt || 0));
+          const excess = valid.length - IDB_MAX_ENTRIES;
+          for (let i = 0; i < excess; i++) {
+            store.delete(valid[i].key);
+          }
+        }
+      };
+    } catch {
+      // Ignore
+    }
+  }
+
+  async function clearIdbCache() {
+    const db = await openCacheDb();
+    if (!db) return;
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(IDB_STORE, 'readwrite');
+        const req = tx.objectStore(IDB_STORE).clear();
+        req.onsuccess = () => resolve();
+        req.onerror = () => resolve();
+      } catch {
+        resolve();
+      }
+    });
+  }
+
+  function resetSessionState() {
+    state.user = null;
+    state.lastToken = '';
+    state.view = 'all';
+    state.folderId = null;
+    state.searchQuery = '';
+    state.folders = [];
+    state.files = [];
+    state.breadcrumbs = [];
+    state.syncingIds.clear();
+    clearIdbCache();
+    syncAuthUI();
+  }
+
   /* -------------------- Items & Rendering -------------------- */
-  async function loadItems() {
+  async function loadItems(forceNetwork = false) {
     if (!state.user) return;
-    const params = new URLSearchParams({ view: state.view });
-    if (state.folderId && state.view === 'all') params.set('folderId', state.folderId);
-    if (state.searchQuery) params.set('q', state.searchQuery);
+    const reqView = state.view;
+    const reqFolderId = reqView === 'all' ? (state.folderId || null) : null;
+    const reqQuery = state.searchQuery || '';
+    const cacheKey = `${state.user.user_id}:${reqView}:${reqFolderId || 'root'}:${reqQuery}`;
+
+    if (!forceNetwork) {
+      const cached = await idbGetDecrypted(cacheKey);
+      if (cached && state.user && state.view === reqView && (state.folderId || null) === reqFolderId && state.searchQuery === reqQuery) {
+        state.folders = cached.folders || [];
+        state.files = cached.files || [];
+        state.breadcrumbs = cached.breadcrumbs || [];
+        renderBreadcrumbs();
+        renderItems();
+      }
+    }
+
+    const params = new URLSearchParams({ view: reqView });
+    if (reqFolderId) params.set('folderId', reqFolderId);
+    if (reqQuery) params.set('q', reqQuery);
 
     const data = await apiFetch(`/api/items?${params.toString()}`);
-    state.folders = data.folders || [];
-    state.files = data.files || [];
-    state.breadcrumbs = data.breadcrumbs || [];
-    renderBreadcrumbs();
-    renderItems();
+    if (!state.user) return;
+
+    const payload = {
+      folders: data.folders || [],
+      files: data.files || [],
+      breadcrumbs: data.breadcrumbs || [],
+    };
+    await idbPutEncrypted(cacheKey, payload);
+    pruneIdbCache();
+
+    if (state.view === reqView && (state.folderId || null) === reqFolderId && state.searchQuery === reqQuery) {
+      state.folders = payload.folders;
+      state.files = payload.files;
+      state.breadcrumbs = payload.breadcrumbs;
+      renderBreadcrumbs();
+      renderItems();
+    }
   }
 
   function renderBreadcrumbs() {
@@ -445,56 +649,57 @@
       return;
     }
 
+    const isTouchOnly = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
     const folderCards = state.folders.map((f) => {
-      const trashActions = state.view === 'trash'
-        ? `<button class="act-btn" data-act="restore-folder" data-id="${escapeHtml(f.id)}">${SVG.restore}<span>Restore</span></button>
-           <button class="act-btn danger" data-act="purge-folder" data-id="${escapeHtml(f.id)}">${SVG.trash}<span>Delete</span></button>`
-        : `<button class="act-btn" data-act="color-folder" data-id="${escapeHtml(f.id)}" title="Folder color">${SVG.palette}</button>
-           <button class="act-btn" data-act="share-folder" data-id="${escapeHtml(f.id)}" title="Share 3h link">${SVG.share}<span>Share</span></button>
-           <button class="act-btn" data-act="rename-folder" data-id="${escapeHtml(f.id)}" title="Rename">${SVG.edit}</button>
-           <button class="act-btn danger" data-act="trash-folder" data-id="${escapeHtml(f.id)}" title="Move to Trash">${SVG.trash}</button>`;
-
       const isTrash = state.view === 'trash';
+      const canDrag = !isTrash && !isTouchOnly;
       const isSyncing = state.syncingIds.has(f.id);
+      const colorInfo = resolveFolderColors(f.color);
+      const tagBadge = f.color && f.color !== 'orange'
+        ? `<span style="width:7px;height:7px;border-radius:50%;background:${colorInfo.bottom};display:inline-block;"></span>`
+        : '';
       return `
-        <div class="item-card ${isSyncing ? 'is-syncing' : ''}" ${isTrash ? '' : 'draggable="true"'} data-drag-type="folder" data-drag-id="${escapeHtml(f.id)}" data-drag-name="${escapeHtml(f.name)}" ${isTrash ? '' : `data-drop-folder="${escapeHtml(f.id)}"`}>
+        <div class="item-card ${isSyncing ? 'is-syncing' : ''}" ${canDrag ? 'draggable="true"' : ''} data-drag-type="folder" data-drag-id="${escapeHtml(f.id)}" data-drag-name="${escapeHtml(f.name)}" ${isTrash ? '' : `data-drop-folder="${escapeHtml(f.id)}"`}>
           ${isSyncing ? '<span class="item-sync-badge" title="Syncing..."><span class="item-sync-spinner"></span></span>' : ''}
-          <div class="item-top" data-open-folder="${escapeHtml(f.id)}">
-            <span class="item-squircle folder">${renderFolderSvg(f.color, f.id)}</span>
-            <div class="item-info">
-              <div class="item-name">${escapeHtml(f.name)}</div>
-              <div class="item-meta">Folder</div>
+          <div class="item-card-row">
+            <div class="item-top" data-open-folder="${escapeHtml(f.id)}">
+              <span class="item-squircle folder">${renderFolderSvg(f.color, f.id)}</span>
+              <div class="item-info">
+                <div class="item-name">${escapeHtml(f.name)}</div>
+                <div class="item-meta">${tagBadge} Folder</div>
+              </div>
             </div>
+            <button type="button" class="item-menu-btn" data-menu-type="folder" data-menu-id="${escapeHtml(f.id)}" aria-label="More options" title="Options">
+              ${SVG.dots}
+            </button>
           </div>
-          <div class="item-actions">${trashActions}</div>
         </div>
       `;
     });
 
     const fileCards = state.files.map((f) => {
       const meta = fileTypeMeta(f.mime_type, f.name);
-      const trashActions = state.view === 'trash'
-        ? `<button class="act-btn" data-act="restore-file" data-id="${escapeHtml(f.id)}">${SVG.restore}<span>Restore</span></button>
-           <button class="act-btn danger" data-act="purge-file" data-id="${escapeHtml(f.id)}">${SVG.trash}<span>Delete</span></button>`
-        : `<button class="act-btn" data-act="download-file" data-id="${escapeHtml(f.id)}" title="Decrypt & Download">${SVG.download}</button>
-           <button class="act-btn" data-act="share-file" data-id="${escapeHtml(f.id)}" title="Share 3h link">${SVG.share}</button>
-           <button class="act-btn ${f.is_starred ? 'starred' : ''}" data-act="star-file" data-id="${escapeHtml(f.id)}" title="Star">${f.is_starred ? SVG.starFill : SVG.star}</button>
-           <button class="act-btn" data-act="rename-file" data-id="${escapeHtml(f.id)}" title="Rename">${SVG.edit}</button>
-           <button class="act-btn danger" data-act="trash-file" data-id="${escapeHtml(f.id)}" title="Trash">${SVG.trash}</button>`;
-
       const isTrash = state.view === 'trash';
+      const canDrag = !isTrash && !isTouchOnly;
       const isSyncing = state.syncingIds.has(f.id);
       return `
-        <div class="item-card ${isSyncing ? 'is-syncing' : ''}" ${isTrash ? '' : 'draggable="true"'} data-drag-type="file" data-drag-id="${escapeHtml(f.id)}" data-drag-name="${escapeHtml(f.name)}">
+        <div class="item-card ${isSyncing ? 'is-syncing' : ''}" ${canDrag ? 'draggable="true"' : ''} data-drag-type="file" data-drag-id="${escapeHtml(f.id)}" data-drag-name="${escapeHtml(f.name)}">
           ${isSyncing ? '<span class="item-sync-badge" title="Syncing..."><span class="item-sync-spinner"></span></span>' : ''}
-          <div class="item-top" data-preview-file="${escapeHtml(f.id)}">
-            <span class="item-squircle ${meta.cls}">${meta.svg}</span>
-            <div class="item-info">
-              <div class="item-name">${escapeHtml(f.name)}</div>
-              <div class="item-meta">${formatBytes(f.size_bytes)} ${SVG.lock}</div>
+          <div class="item-card-row">
+            <div class="item-top" data-preview-file="${escapeHtml(f.id)}">
+              <span class="item-squircle ${meta.cls}">${meta.svg}</span>
+              <div class="item-info">
+                <div class="item-name">${escapeHtml(f.name)}</div>
+                <div class="item-meta">
+                  ${formatBytes(f.size_bytes)} ${SVG.lock}
+                  ${f.is_starred ? `<span class="item-star-dot" title="Starred">${SVG.starFill}</span>` : ''}
+                </div>
+              </div>
             </div>
+            <button type="button" class="item-menu-btn" data-menu-type="file" data-menu-id="${escapeHtml(f.id)}" aria-label="More options" title="Options">
+              ${SVG.dots}
+            </button>
           </div>
-          <div class="item-actions">${trashActions}</div>
         </div>
       `;
     });
@@ -856,11 +1061,11 @@
     }
 
     const mime = (file.mime_type || '').toLowerCase();
-    if (mime.startsWith('image/')) {
+    if (mime.startsWith('image/') && mime !== 'image/svg+xml' && !file.name.toLowerCase().endsWith('.svg')) {
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       body.innerHTML = `<img src="${url}" alt="${escapeHtml(file.name)}" />`;
-    } else if (mime.startsWith('text/') || /\.(md|json|js|ts|html|css|txt)$/i.test(file.name)) {
+    } else if (mime.startsWith('text/') || mime === 'image/svg+xml' || /\.(md|json|js|ts|html|css|txt|svg)$/i.test(file.name)) {
       const text = await res.text();
       body.innerHTML = `<pre>${escapeHtml(text.slice(0, 50000))}</pre>`;
     } else {
@@ -1013,11 +1218,7 @@
     $('actLogout').onclick = (e) => {
       e.stopPropagation();
       clearAuthToken();
-      state.user = null;
-      state.lastToken = '';
-      state.folders = [];
-      state.files = [];
-      syncAuthUI();
+      resetSessionState();
       showToast('Signed out');
     };
 
@@ -1048,29 +1249,71 @@
       }
     };
 
-    $('itemsContainer').onclick = async (e) => {
-      const folderOpen = e.target.closest('[data-open-folder]');
-      if (folderOpen) {
-        state.view = 'all';
-        state.folderId = folderOpen.dataset.openFolder;
-        await loadItems().catch((err) => showToast(err.message));
-        return;
+    const isMobileViewport = () => window.matchMedia && window.matchMedia('(max-width: 640px)').matches;
+
+    function closeItemContextMenu() {
+      const menu = $('itemContextMenu');
+      const backdrop = $('ctxBackdrop');
+      if (menu) menu.classList.add('hidden');
+      if (backdrop) backdrop.classList.add('hidden');
+    }
+
+    if ($('ctxBackdrop')) {
+      $('ctxBackdrop').onclick = closeItemContextMenu;
+    }
+
+    function openItemInfoModal(type, id) {
+      const isFolder = type === 'folder';
+      const item = (isFolder ? state.folders : state.files).find((x) => x.id === id);
+      if (!item) return;
+
+      $('itemInfoTitle').textContent = isFolder ? 'Folder Info' : 'File Info';
+      const rows = [
+        { label: 'Name', val: item.name },
+        { label: 'Type', val: isFolder ? 'Folder' : (item.mime_type || 'File') },
+      ];
+      if (isFolder) {
+        const c = resolveFolderColors(item.color);
+        rows.push({
+          label: 'Color Tag',
+          html: `<span style="display:inline-flex;align-items:center;gap:6px;"><span style="width:10px;height:10px;border-radius:50%;background:${c.bottom};display:inline-block;"></span>${escapeHtml(c.name)}</span>`,
+        });
+      } else {
+        rows.push({ label: 'Size', val: formatBytes(item.size_bytes) });
+        rows.push({ label: 'Security', val: 'AES-256-GCM Encrypted' });
+        if (item.sha256_plain) rows.push({ label: 'SHA-256', val: item.sha256_plain, mono: true });
       }
+      if (item.created_at) rows.push({ label: 'Created', val: new Date(item.created_at).toLocaleString() });
+      if (item.updated_at) rows.push({ label: 'Modified', val: new Date(item.updated_at).toLocaleString() });
 
-      const filePrev = e.target.closest('[data-preview-file]');
-      if (filePrev) {
-        const f = state.files.find((x) => x.id === filePrev.dataset.previewFile);
-        if (f) previewFile(f).catch((err) => showToast(err.message));
-        return;
-      }
+      $('itemInfoBody').innerHTML = `
+        <div class="info-list">
+          ${rows
+            .map(
+              (r) => `
+            <div class="info-row">
+              <span class="info-label">${escapeHtml(r.label)}</span>
+              <span class="info-val ${r.mono ? 'mono' : ''}">${r.html || escapeHtml(r.val)}</span>
+            </div>`
+            )
+            .join('')}
+        </div>
+      `;
+      $('itemInfoModal').classList.remove('hidden');
+    }
 
-      const actBtn = e.target.closest('[data-act]');
-      if (!actBtn) return;
-      const act = actBtn.dataset.act;
-      const id = actBtn.dataset.id;
-
+    async function runItemAction(act, id) {
       try {
-        if (act === 'download-file') {
+        if (act === 'open-folder') {
+          state.view = 'all';
+          state.folderId = id;
+          await loadItems();
+        } else if (act === 'preview-file') {
+          const f = state.files.find((x) => x.id === id);
+          if (f) await previewFile(f);
+        } else if (act === 'info-folder' || act === 'info-file') {
+          openItemInfoModal(act === 'info-folder' ? 'folder' : 'file', id);
+        } else if (act === 'download-file') {
           const f = state.files.find((x) => x.id === id);
           await runWithCardSpinner(id, () => downloadFile(id, f?.name));
         } else if (act === 'color-folder') {
@@ -1161,6 +1404,185 @@
         }
       } catch (err) {
         showToast(err.message);
+      }
+    }
+
+    function openItemContextMenu(type, id, anchorEl, clientX, clientY) {
+      const isFolder = type === 'folder';
+      const item = (isFolder ? state.folders : state.files).find((x) => x.id === id);
+      if (!item) return;
+
+      const menu = $('itemContextMenu');
+      const isTrash = state.view === 'trash';
+      let itemsHtml = `<div class="ctx-header">${escapeHtml(item.name)}</div>`;
+
+      if (isTrash) {
+        itemsHtml += `
+          <button type="button" class="ctx-item" data-ctx-act="${isFolder ? 'restore-folder' : 'restore-file'}">${SVG.restore}<span>Restore</span></button>
+          <button type="button" class="ctx-item" data-ctx-act="${isFolder ? 'info-folder' : 'info-file'}">${SVG.info}<span>Get Info</span></button>
+          <div class="ctx-divider"></div>
+          <button type="button" class="ctx-item danger" data-ctx-act="${isFolder ? 'purge-folder' : 'purge-file'}">${SVG.trash}<span>Delete Permanently</span></button>
+        `;
+      } else if (isFolder) {
+        const curColor = item.color || 'orange';
+        const colorDots = Object.entries(FOLDER_COLORS)
+          .map(
+            ([key, c]) =>
+              `<button type="button" class="ctx-color-dot ${curColor === key ? 'active' : ''}" data-ctx-color="${key}" style="background:${c.bottom}" title="${c.name}"></button>`
+          )
+          .join('');
+
+        itemsHtml += `
+          <button type="button" class="ctx-item" data-ctx-act="open-folder">${SVG.folder}<span>Open Folder</span></button>
+          <button type="button" class="ctx-item" data-ctx-act="share-folder">${SVG.share}<span>Share (3h Link)</span></button>
+          <button type="button" class="ctx-item" data-ctx-act="rename-folder">${SVG.edit}<span>Rename</span></button>
+          <button type="button" class="ctx-item" data-ctx-act="info-folder">${SVG.info}<span>Folder Info</span></button>
+          <div class="ctx-divider"></div>
+          <div class="ctx-colors">${colorDots}</div>
+          <button type="button" class="ctx-item" data-ctx-act="color-folder">${SVG.palette}<span>Custom Color...</span></button>
+          <div class="ctx-divider"></div>
+          <button type="button" class="ctx-item danger" data-ctx-act="trash-folder">${SVG.trash}<span>Move to Trash</span></button>
+        `;
+      } else {
+        itemsHtml += `
+          <button type="button" class="ctx-item" data-ctx-act="preview-file">${SVG.file}<span>Preview</span></button>
+          <button type="button" class="ctx-item" data-ctx-act="download-file">${SVG.download}<span>Download</span></button>
+          <button type="button" class="ctx-item" data-ctx-act="share-file">${SVG.share}<span>Share (3h Link)</span></button>
+          <button type="button" class="ctx-item" data-ctx-act="star-file">${item.is_starred ? SVG.starFill : SVG.star}<span>${item.is_starred ? 'Unstar' : 'Add to Starred'}</span></button>
+          <button type="button" class="ctx-item" data-ctx-act="rename-file">${SVG.edit}<span>Rename</span></button>
+          <button type="button" class="ctx-item" data-ctx-act="info-file">${SVG.info}<span>File Info</span></button>
+          <div class="ctx-divider"></div>
+          <button type="button" class="ctx-item danger" data-ctx-act="trash-file">${SVG.trash}<span>Move to Trash</span></button>
+        `;
+      }
+
+      menu.innerHTML = itemsHtml;
+      menu.classList.remove('hidden');
+
+      if (isMobileViewport()) {
+        menu.style.left = '';
+        menu.style.top = '';
+        if ($('ctxBackdrop')) $('ctxBackdrop').classList.remove('hidden');
+      } else {
+        if ($('ctxBackdrop')) $('ctxBackdrop').classList.add('hidden');
+        let left = clientX;
+        let top = clientY;
+        if (anchorEl && (left == null || top == null)) {
+          const rect = anchorEl.getBoundingClientRect();
+          left = rect.right - 230;
+          top = rect.bottom + 6;
+        }
+
+        const mw = menu.offsetWidth || 235;
+        const mh = menu.offsetHeight || 280;
+        const maxLeft = window.innerWidth - mw - 12;
+        const maxTop = window.innerHeight - mh - 12;
+        menu.style.left = `${Math.max(12, Math.min(left ?? 16, maxLeft))}px`;
+        menu.style.top = `${Math.max(12, Math.min(top ?? 16, maxTop))}px`;
+      }
+
+      menu.onclick = async (ev) => {
+        ev.stopPropagation();
+        const colorDot = ev.target.closest('[data-ctx-color]');
+        if (colorDot && isFolder) {
+          const nextColor = colorDot.dataset.ctxColor;
+          const prevColor = item.color;
+          closeItemContextMenu();
+          item.color = nextColor;
+          try {
+            await runWithCardSpinner(id, () =>
+              apiFetch(`/api/folders/${encodeURIComponent(id)}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ color: nextColor }),
+              })
+            );
+          } catch (err) {
+            item.color = prevColor;
+            renderItems();
+            showToast(err.message);
+          }
+          return;
+        }
+        const btn = ev.target.closest('[data-ctx-act]');
+        if (!btn) return;
+        const act = btn.dataset.ctxAct;
+        closeItemContextMenu();
+        await runItemAction(act, id);
+      };
+    }
+
+    let longPressTimer = null;
+    let suppressNextClick = false;
+    let pressStart = null;
+
+    const itemsContainerEl = $('itemsContainer');
+    itemsContainerEl.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      if (e.target.closest('.item-menu-btn')) return;
+      const card = e.target.closest('.item-card');
+      if (!card) return;
+      const type = card.dataset.dragType;
+      const id = card.dataset.dragId;
+      if (!type || !id) return;
+
+      pressStart = { x: e.clientX, y: e.clientY };
+      clearTimeout(longPressTimer);
+      longPressTimer = setTimeout(() => {
+        suppressNextClick = true;
+        openItemContextMenu(type, id, null, pressStart.x, pressStart.y);
+      }, 420);
+    });
+
+    const cancelLongPress = () => {
+      clearTimeout(longPressTimer);
+      longPressTimer = null;
+    };
+
+    itemsContainerEl.addEventListener('pointermove', (e) => {
+      if (!longPressTimer || !pressStart) return;
+      if (Math.hypot(e.clientX - pressStart.x, e.clientY - pressStart.y) > 8) {
+        cancelLongPress();
+      }
+    });
+    itemsContainerEl.addEventListener('pointerup', cancelLongPress);
+    itemsContainerEl.addEventListener('pointercancel', cancelLongPress);
+
+    itemsContainerEl.addEventListener('contextmenu', (e) => {
+      const card = e.target.closest('.item-card');
+      if (!card) return;
+      const type = card.dataset.dragType;
+      const id = card.dataset.dragId;
+      if (!type || !id) return;
+      e.preventDefault();
+      cancelLongPress();
+      openItemContextMenu(type, id, null, e.clientX, e.clientY);
+    });
+
+    itemsContainerEl.onclick = async (e) => {
+      if (suppressNextClick) {
+        suppressNextClick = false;
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+
+      const menuBtn = e.target.closest('[data-menu-btn], .item-menu-btn');
+      if (menuBtn) {
+        e.stopPropagation();
+        openItemContextMenu(menuBtn.dataset.menuType, menuBtn.dataset.menuId, menuBtn, null, null);
+        return;
+      }
+
+      const folderOpen = e.target.closest('[data-open-folder]');
+      if (folderOpen) {
+        await runItemAction('open-folder', folderOpen.dataset.openFolder);
+        return;
+      }
+
+      const filePrev = e.target.closest('[data-preview-file]');
+      if (filePrev) {
+        await runItemAction('preview-file', filePrev.dataset.previewFile);
       }
     };
 
@@ -1382,19 +1804,31 @@
     document.addEventListener('click', () => {
       $('newDropdown').classList.add('hidden');
       $('notifPanel').classList.add('hidden');
+      closeItemContextMenu();
     });
 
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeItemContextMenu();
+    });
+
+    let syncInFlight = false;
     const syncSharedSession = async () => {
-      const currentToken = getAuthToken();
-      if (currentToken && currentToken !== state.lastToken) {
-        const ok = await loadProfile();
-        if (ok) await loadItems();
-      } else if (!currentToken && (state.user || state.lastToken)) {
-        state.user = null;
-        state.lastToken = '';
-        state.folders = [];
-        state.files = [];
-        syncAuthUI();
+      if (syncInFlight) return;
+      syncInFlight = true;
+      try {
+        const currentToken = getAuthToken();
+        if (currentToken && currentToken !== state.lastToken) {
+          await clearIdbCache();
+          state.view = 'all';
+          state.folderId = null;
+          state.searchQuery = '';
+          const ok = await loadProfile();
+          if (ok) await loadItems(true);
+        } else if (!currentToken && (state.user || state.lastToken)) {
+          resetSessionState();
+        }
+      } finally {
+        syncInFlight = false;
       }
     };
 
@@ -1423,8 +1857,10 @@
     }
 
     bindEvents();
+    pruneIdbCache();
     const ok = await loadProfile();
     if (ok) await loadItems();
+    else await clearIdbCache();
   }
 
   init();

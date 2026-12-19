@@ -12,6 +12,7 @@ const dec = new TextDecoder();
 
 const DEFAULT_SHARE_TTL_SEC = 10800; // 3 hours
 const DEFAULT_MAX_FILE_BYTES = 52428800; // 50 MB
+const DEFAULT_FREE_QUOTA_BYTES = 1073741824; // 1 GB free per user
 
 let schemaInitPromise = null;
 
@@ -97,6 +98,8 @@ function getCorsHeaders(request) {
     "Access-Control-Allow-Headers": "Content-Type, Authorization",
     "Access-Control-Max-Age": "86400",
     "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
   });
   if (origin) {
     headers.set("Access-Control-Allow-Origin", origin);
@@ -217,9 +220,44 @@ async function verifySpac2Jwt(env, token) {
 function normalizeAvatarUrl(raw, authServer) {
   const val = String(raw || "").trim();
   if (!val) return "";
-  if (val.startsWith("http://") || val.startsWith("https://") || val.startsWith("data:")) return val;
+  if (/^https?:\/\//i.test(val)) return val;
   if (val.startsWith("//")) return `https:${val}`;
-  return `${authServer}${val.startsWith("/") ? "" : "/"}${val}`;
+  if (val.startsWith("/") && !val.startsWith("//")) return `${authServer}${val}`;
+  return "";
+}
+
+const ALLOWED_FOLDER_COLORS = new Set(["orange", "blue", "indigo", "purple", "pink", "emerald", "amber", "slate"]);
+
+function sanitizeFolderColor(raw, fallback = "orange") {
+  const val = String(raw || "").trim();
+  if (ALLOWED_FOLDER_COLORS.has(val)) return val;
+  if (/^#[0-9a-fA-F]{6}$/.test(val)) return val.toLowerCase();
+  return fallback;
+}
+
+const ACTIVE_SCRIPT_MIMES = new Set([
+  "text/html",
+  "application/xhtml+xml",
+  "image/svg+xml",
+  "application/javascript",
+  "text/javascript",
+  "application/x-javascript",
+  "text/xml",
+  "application/xml",
+]);
+
+function safeDownloadResponse(request, plain, fileRow, allowInline = false) {
+  const rawMime = String(fileRow.mime_type || "application/octet-stream").split(";")[0].trim().toLowerCase();
+  const isDangerous = !rawMime || ACTIVE_SCRIPT_MIMES.has(rawMime);
+  const contentType = isDangerous ? "application/octet-stream" : rawMime;
+  const disp = allowInline && !isDangerous ? "inline" : "attachment";
+
+  const headers = getCorsHeaders(request);
+  headers.set("Content-Type", contentType);
+  headers.set("Content-Disposition", `${disp}; filename*=UTF-8''${encodeURIComponent(fileRow.name || "file")}`);
+  headers.set("Content-Security-Policy", "default-src 'none'; sandbox");
+  headers.set("Cache-Control", "private, no-store");
+  return new Response(plain, { status: 200, headers });
 }
 
 async function fetchAuthServerProfile(env, token) {
@@ -590,11 +628,7 @@ export default {
           const plain = await decryptFileFromR2(env, fileRow);
           if (!plain) return errRes(request, 404, "Encrypted object missing in R2");
 
-          const headers = getCorsHeaders(request);
-          headers.set("Content-Type", fileRow.mime_type || "application/octet-stream");
-          headers.set("Content-Disposition", `attachment; filename*=UTF-8''${encodeURIComponent(fileRow.name)}`);
-          headers.set("Cache-Control", "no-store");
-          return new Response(plain, { status: 200, headers });
+          return safeDownloadResponse(request, plain, fileRow, false);
         }
       }
 
@@ -631,11 +665,13 @@ export default {
           .bind(uid)
           .first();
 
+        const quotaBytes = Number(env.FREE_QUOTA_BYTES || DEFAULT_FREE_QUOTA_BYTES);
         return jsonRes(request, {
           ok: true,
           user: profileUser,
           storage: {
             usedBytes: Number(usage?.usedBytes || 0),
+            quotaBytes,
             fileCount: Number(usage?.fileCount || 0),
           },
           unreadNotifications: Number(unread?.cnt || 0),
@@ -730,7 +766,7 @@ export default {
         const body = await request.json().catch(() => ({}));
         const name = sanitizeName(body.name, "New Folder");
         const parentId = body.parentId || null;
-        const color = typeof body.color === "string" && body.color.trim() ? body.color.trim().slice(0, 32) : "orange";
+        const color = sanitizeFolderColor(body.color, "orange");
         const id = crypto.randomUUID();
 
         await env.DB.prepare(
@@ -754,8 +790,8 @@ export default {
         const name = body.name !== undefined ? sanitizeName(body.name, existing.name) : existing.name;
         const isTrashed = body.isTrashed !== undefined ? (body.isTrashed ? 1 : 0) : existing.is_trashed;
         const parentId = body.parentId !== undefined ? body.parentId : existing.parent_id;
-        const color = body.color !== undefined && typeof body.color === "string" && body.color.trim()
-          ? body.color.trim().slice(0, 32)
+        const color = body.color !== undefined
+          ? sanitizeFolderColor(body.color, existing.color || "orange")
           : (existing.color || "orange");
 
         if (parentId !== undefined && parentId !== null) {
@@ -800,6 +836,21 @@ export default {
         const maxBytes = Number(env.MAX_FILE_SIZE_BYTES || DEFAULT_MAX_FILE_BYTES);
         if (file.size > maxBytes) {
           return errRes(request, 413, `File exceeds ${Math.round(maxBytes / 1048576)}MB limit`);
+        }
+
+        const quotaBytes = Number(env.FREE_QUOTA_BYTES || DEFAULT_FREE_QUOTA_BYTES);
+        const usageRow = await env.DB.prepare(
+          "SELECT COALESCE(SUM(size_bytes), 0) AS usedBytes FROM file_items WHERE user_id = ?"
+        )
+          .bind(uid)
+          .first();
+        const usedBytes = Number(usageRow?.usedBytes || 0);
+        if (usedBytes + file.size > quotaBytes) {
+          return errRes(
+            request,
+            413,
+            "Storage quota exceeded (1 GB free limit). Upgrade your plan at spac2.com/acc."
+          );
         }
 
         const fileId = crypto.randomUUID();
@@ -879,12 +930,7 @@ export default {
         if (!plain) return errRes(request, 404, "Encrypted object missing in R2");
 
         const inline = url.searchParams.get("inline") === "1";
-        const disp = inline ? "inline" : "attachment";
-        const headers = getCorsHeaders(request);
-        headers.set("Content-Type", fileRow.mime_type || "application/octet-stream");
-        headers.set("Content-Disposition", `${disp}; filename*=UTF-8''${encodeURIComponent(fileRow.name)}`);
-        headers.set("Cache-Control", "private, no-store");
-        return new Response(plain, { status: 200, headers });
+        return safeDownloadResponse(request, plain, fileRow, inline);
       }
 
       // PATCH /api/files/:id
