@@ -159,10 +159,16 @@
     }
   }
 
+  function getLoginUrl() {
+    return `https://spac2.com/acc/account/login?redirect=${encodeURIComponent(location.href)}`;
+  }
+
+  function redirectToLogin() {
+    window.location.href = getLoginUrl();
+  }
+
   function getAccountPortalUrl() {
-    return state.user
-      ? 'https://spac2.com/acc'
-      : `https://spac2.com/acc?redirect=${encodeURIComponent(location.href)}`;
+    return state.user ? 'https://spac2.com/acc' : getLoginUrl();
   }
 
   function showToast(msg) {
@@ -478,7 +484,7 @@
 
   async function uploadFiles(fileList, targetFolderId = (state.view === 'all' ? state.folderId : null)) {
     if (!state.user) {
-      $('loginModal').classList.remove('hidden');
+      redirectToLogin();
       return;
     }
     const files = Array.from(fileList || []);
@@ -537,7 +543,7 @@
 
   async function uploadDroppedDataTransfer(dataTransfer, targetFolderId = (state.view === 'all' ? state.folderId : null)) {
     if (!state.user) {
-      $('loginModal').classList.remove('hidden');
+      redirectToLogin();
       return;
     }
     const items = dataTransfer?.items ? Array.from(dataTransfer.items) : [];
@@ -684,7 +690,7 @@
 
   async function createFolder() {
     if (!state.user) {
-      $('loginModal').classList.remove('hidden');
+      redirectToLogin();
       return;
     }
     const name = await openActionDialog({
