@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/file.css?v=4" />
+  <link rel="stylesheet" href="css/file.css?v=5" />
 </head>
 <body>
   <!-- Public Share View (when ?share=TOKEN is present) -->
@@ -95,9 +95,18 @@
       </nav>
 
       <div class="sidebar-footer">
-        <div class="vault-badge">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-          <span>R2 Encrypted • D1 Keys</span>
+        <div id="sidebarUserCard" class="sidebar-user-card" role="button" tabindex="0" title="Account settings (spac2.com/acc)">
+          <span class="sidebar-user-avatar-wrap">
+            <span id="userAvatar" class="user-avatar lg">S</span>
+            <img id="userAvatarImg" class="user-avatar-img hidden" alt="User avatar" />
+          </span>
+          <div class="sidebar-user-info">
+            <div id="userName" class="sidebar-user-name">Sign in</div>
+            <div id="userEmailLabel" class="sidebar-user-email">Tap to sign in</div>
+          </div>
+          <button type="button" id="actLogout" class="ios-icon-btn sm danger hidden" title="Sign out" aria-label="Sign out">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          </button>
         </div>
         <div class="storage-box">
           <div class="storage-row">
@@ -147,25 +156,6 @@
                 <button type="button" id="btnReadAllNotif" class="text-btn">Mark all read</button>
               </div>
               <div id="notifList" class="notif-list"></div>
-            </div>
-          </div>
-
-          <!-- User Chip -->
-          <div class="user-wrap">
-            <button type="button" id="btnUser" class="user-pill">
-              <span id="userAvatar" class="user-avatar">S</span>
-              <span id="userName" class="user-name">Sign in</span>
-            </button>
-            <div id="userDropdown" class="ios-popover right hidden">
-              <div id="userEmailLabel" class="popover-meta">Not signed in</div>
-              <button type="button" id="actOpenLogin" class="popover-item">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
-                <span>Sign in with Spac2</span>
-              </button>
-              <button type="button" id="actLogout" class="popover-item danger hidden">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-                <span>Sign out</span>
-              </button>
             </div>
           </div>
         </div>
@@ -281,6 +271,49 @@
     </div>
   </div>
 
+  <!-- Custom Prompt / Confirm iOS Sheet -->
+  <div id="actionDialogModal" class="modal-backdrop hidden">
+    <div class="modal-card ios-sheet">
+      <div class="sheet-handle"></div>
+      <div class="modal-head">
+        <h3 id="actionDialogTitle">Confirm</h3>
+        <button type="button" id="actionDialogClose" class="ios-icon-btn sm" aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <form id="actionDialogForm" class="modal-body">
+        <p id="actionDialogMessage" class="muted hidden"></p>
+        <label id="actionDialogLabel" for="actionDialogInput" class="hidden"></label>
+        <input type="text" id="actionDialogInput" class="hidden" autocomplete="off" />
+        <div class="modal-actions">
+          <button type="button" id="actionDialogCancel" class="ios-btn-secondary">Cancel</button>
+          <button type="submit" id="actionDialogConfirm" class="ios-btn-primary">OK</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Folder Color iOS Sheet -->
+  <div id="folderColorModal" class="modal-backdrop hidden">
+    <div class="modal-card ios-sheet">
+      <div class="sheet-handle"></div>
+      <div class="modal-head">
+        <h3 id="folderColorTitle">Folder Color</h3>
+        <button type="button" class="ios-icon-btn sm" data-close="folderColorModal" aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div id="folderColorPreview" class="folder-color-preview"></div>
+        <div id="folderColorSwatches" class="color-swatches"></div>
+        <div class="custom-color-row">
+          <label for="folderCustomHex">Custom color</label>
+          <input type="color" id="folderCustomHex" value="#fc8424" />
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Mobile iOS Floating Tab Bar -->
   <nav class="ios-tabbar mobile-only" id="mobileTabbar" aria-label="Quick navigation">
     <button type="button" class="tabbar-item active" data-view="all">
@@ -303,6 +336,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script src="js/file.js?v=3"></script>
+  <script src="js/file.js?v=4"></script>
 </body>
 </html>

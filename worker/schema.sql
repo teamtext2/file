@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS file_folders (
   user_id INTEGER NOT NULL,
   parent_id TEXT DEFAULT NULL,
   name TEXT NOT NULL,
+  color TEXT NOT NULL DEFAULT 'orange',
   is_trashed INTEGER NOT NULL DEFAULT 0,
   created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   updated_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))

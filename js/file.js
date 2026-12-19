@@ -25,8 +25,63 @@
     trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>',
     restore: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>',
     grid: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>',
-    list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>'
+    list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>',
+    palette: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>'
   };
+
+  const FOLDER_COLORS = {
+    orange: { name: 'Spac2 Orange', top: '#ffa654', bottom: '#f06c08', back: '#c95304' },
+    blue: { name: 'Sky Blue', top: '#60c5ff', bottom: '#0a84ff', back: '#005ec4' },
+    indigo: { name: 'Indigo', top: '#8f9bff', bottom: '#5856d6', back: '#3b39a8' },
+    purple: { name: 'Violet', top: '#d28eff', bottom: '#af52de', back: '#822bb0' },
+    pink: { name: 'Rose', top: '#ff7aa2', bottom: '#ff2d55', back: '#c41439' },
+    emerald: { name: 'Emerald', top: '#5ee3a1', bottom: '#10b981', back: '#048258' },
+    amber: { name: 'Gold', top: '#ffd452', bottom: '#f59e0b', back: '#b87003' },
+    slate: { name: 'Graphite', top: '#a1a1aa', bottom: '#52525b', back: '#34343a' },
+  };
+
+  function adjustHex(hex, amount) {
+    const clean = hex.replace('#', '');
+    const num = parseInt(clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean, 16);
+    const clamp = (v) => Math.max(0, Math.min(255, v));
+    const r = clamp((num >> 16) + amount);
+    const g = clamp(((num >> 8) & 0xff) + amount);
+    const b = clamp((num & 0xff) + amount);
+    return `#${((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1)}`;
+  }
+
+  function resolveFolderColors(colorKey) {
+    if (colorKey && FOLDER_COLORS[colorKey]) return FOLDER_COLORS[colorKey];
+    if (typeof colorKey === 'string' && /^#[0-9a-f]{3,6}$/i.test(colorKey)) {
+      return {
+        name: 'Custom',
+        top: adjustHex(colorKey, 28),
+        bottom: colorKey,
+        back: adjustHex(colorKey, -38),
+      };
+    }
+    return FOLDER_COLORS.orange;
+  }
+
+  function renderFolderSvg(colorKey, uid = '0') {
+    const c = resolveFolderColors(colorKey);
+    const gradId = `fg-${String(uid).replace(/[^a-zA-Z0-9_-]/g, '')}`;
+    return `
+      <svg viewBox="0 0 64 56" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <defs>
+          <linearGradient id="${gradId}" x1="32" y1="15" x2="32" y2="52" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="${c.top}"/>
+            <stop offset="100%" stop-color="${c.bottom}"/>
+          </linearGradient>
+        </defs>
+        <path d="M5 12C5 8.68629 7.68629 6 11 6H22.3431C23.9344 6 25.4606 6.63214 26.5858 7.75736L29.4142 10.5858C30.1644 11.3359 31.1817 11.7574 32.2426 11.7574H53C56.3137 11.7574 59 14.4437 59 17.7574V44C59 47.3137 56.3137 50 53 50H11C7.68629 50 5 47.3137 5 44V12Z" fill="${c.back}"/>
+        <rect class="folder-sheet" x="10" y="13.5" width="44" height="14" rx="4" fill="#FFFFFF" fill-opacity="0.94"/>
+        <path d="M4 20C4 16.6863 6.68629 14 10 14H54C57.3137 14 60 16.6863 60 20V45C60 48.866 56.866 52 53 52H11C7.13401 52 4 48.866 4 45V20Z" fill="url(#${gradId})"/>
+        <path d="M4 20C4 16.6863 6.68629 14 10 14H54C57.3137 14 60 16.6863 60 20V21.5C60 18.1863 57.3137 15.5 54 15.5H10C6.68629 15.5 4 18.1863 4 21.5V20Z" fill="#FFFFFF" fill-opacity="0.38"/>
+        <rect x="24" y="31" width="16" height="3.2" rx="1.6" fill="#FFFFFF" fill-opacity="0.32"/>
+      </svg>
+    `;
+  }
 
   const state = {
     view: 'all',
@@ -38,6 +93,7 @@
     files: [],
     breadcrumbs: [],
     previewFileId: null,
+    dragItem: null,
   };
 
   const $ = (id) => document.getElementById(id);
@@ -75,6 +131,37 @@
     if (location.hostname.endsWith('spac2.com')) {
       document.cookie = 'auth_token=; domain=.spac2.com; path=/; max-age=0';
     }
+  }
+
+  function consumeUrlAuthToken() {
+    const search = new URLSearchParams(location.search);
+    const hashStr = location.hash.startsWith('#') ? location.hash.slice(1) : location.hash;
+    const hash = new URLSearchParams(hashStr.includes('=') ? hashStr : '');
+    const keys = ['token', 'auth_token', 'jwt'];
+    let found = '';
+    for (const k of keys) {
+      if (search.get(k)) {
+        found = search.get(k);
+        search.delete(k);
+      }
+      if (!found && hash.get(k)) {
+        found = hash.get(k);
+        hash.delete(k);
+      }
+    }
+    if (found) {
+      setAuthToken(found.trim());
+      const qs = search.toString();
+      const hs = hash.toString();
+      const cleanUrl = `${location.pathname}${qs ? `?${qs}` : ''}${hs ? `#${hs}` : ''}`;
+      history.replaceState(null, '', cleanUrl);
+    }
+  }
+
+  function getAccountPortalUrl() {
+    return state.user
+      ? 'https://spac2.com/acc'
+      : `https://spac2.com/acc?redirect=${encodeURIComponent(location.href)}`;
   }
 
   function showToast(msg) {
@@ -192,7 +279,21 @@
 
   /* -------------------- Auth & Profile -------------------- */
   async function loadProfile() {
-    const token = getAuthToken();
+    let token = getAuthToken();
+    if (!token) {
+      try {
+        const res = await fetch(`${AUTH_BASE}/api/profile`, { credentials: 'include' });
+        if (res.ok) {
+          const pData = await res.json().catch(() => ({}));
+          if (pData?.token) {
+            setAuthToken(pData.token);
+            token = pData.token;
+          }
+        }
+      } catch {
+        // Ignore cross-origin cookie check failure
+      }
+    }
     if (!token) {
       state.user = null;
       syncAuthUI();
@@ -224,18 +325,35 @@
   function syncAuthUI() {
     const signedIn = Boolean(state.user);
     $('authBanner').classList.toggle('hidden', signedIn);
-    $('actOpenLogin').classList.toggle('hidden', signedIn);
     $('actLogout').classList.toggle('hidden', !signedIn);
+
+    const avatarLetter = $('userAvatar');
+    const avatarImg = $('userAvatarImg');
 
     if (signedIn) {
       const label = state.user.username || state.user.email || `User #${state.user.user_id}`;
       $('userName').textContent = label;
-      $('userAvatar').textContent = label.slice(0, 1).toUpperCase();
-      $('userEmailLabel').textContent = state.user.email || label;
+      $('userEmailLabel').textContent = state.user.email || 'spac2.com/acc';
+      avatarLetter.textContent = label.slice(0, 1).toUpperCase();
+
+      if (state.user.avatar) {
+        avatarImg.src = state.user.avatar;
+        avatarImg.classList.remove('hidden');
+        avatarLetter.classList.add('hidden');
+        avatarImg.onerror = () => {
+          avatarImg.classList.add('hidden');
+          avatarLetter.classList.remove('hidden');
+        };
+      } else {
+        avatarImg.classList.add('hidden');
+        avatarLetter.classList.remove('hidden');
+      }
     } else {
       $('userName').textContent = 'Sign in';
-      $('userAvatar').textContent = 'S';
-      $('userEmailLabel').textContent = 'Not signed in';
+      $('userEmailLabel').textContent = 'Tap to sign in';
+      avatarLetter.textContent = 'S';
+      avatarImg.classList.add('hidden');
+      avatarLetter.classList.remove('hidden');
       $('itemsContainer').innerHTML = '';
       $('emptyState').classList.add('hidden');
     }
@@ -291,14 +409,16 @@
       const trashActions = state.view === 'trash'
         ? `<button class="act-btn" data-act="restore-folder" data-id="${escapeHtml(f.id)}">${SVG.restore}<span>Restore</span></button>
            <button class="act-btn danger" data-act="purge-folder" data-id="${escapeHtml(f.id)}">${SVG.trash}<span>Delete</span></button>`
-        : `<button class="act-btn" data-act="share-folder" data-id="${escapeHtml(f.id)}" title="Share 3h link">${SVG.share}<span>Share</span></button>
+        : `<button class="act-btn" data-act="color-folder" data-id="${escapeHtml(f.id)}" title="Folder color">${SVG.palette}</button>
+           <button class="act-btn" data-act="share-folder" data-id="${escapeHtml(f.id)}" title="Share 3h link">${SVG.share}<span>Share</span></button>
            <button class="act-btn" data-act="rename-folder" data-id="${escapeHtml(f.id)}" title="Rename">${SVG.edit}</button>
            <button class="act-btn danger" data-act="trash-folder" data-id="${escapeHtml(f.id)}" title="Move to Trash">${SVG.trash}</button>`;
 
+      const isTrash = state.view === 'trash';
       return `
-        <div class="item-card">
+        <div class="item-card" ${isTrash ? '' : 'draggable="true"'} data-drag-type="folder" data-drag-id="${escapeHtml(f.id)}" data-drag-name="${escapeHtml(f.name)}" ${isTrash ? '' : `data-drop-folder="${escapeHtml(f.id)}"`}>
           <div class="item-top" data-open-folder="${escapeHtml(f.id)}">
-            <span class="item-squircle folder">${SVG.folder}</span>
+            <span class="item-squircle folder">${renderFolderSvg(f.color, f.id)}</span>
             <div class="item-info">
               <div class="item-name">${escapeHtml(f.name)}</div>
               <div class="item-meta">Folder</div>
@@ -320,8 +440,9 @@
            <button class="act-btn" data-act="rename-file" data-id="${escapeHtml(f.id)}" title="Rename">${SVG.edit}</button>
            <button class="act-btn danger" data-act="trash-file" data-id="${escapeHtml(f.id)}" title="Trash">${SVG.trash}</button>`;
 
+      const isTrash = state.view === 'trash';
       return `
-        <div class="item-card">
+        <div class="item-card" ${isTrash ? '' : 'draggable="true"'} data-drag-type="file" data-drag-id="${escapeHtml(f.id)}" data-drag-name="${escapeHtml(f.name)}">
           <div class="item-top" data-preview-file="${escapeHtml(f.id)}">
             <span class="item-squircle ${meta.cls}">${meta.svg}</span>
             <div class="item-info">
@@ -338,7 +459,14 @@
   }
 
   /* -------------------- Actions -------------------- */
-  async function uploadFiles(fileList) {
+  async function uploadSingleFile(file, targetFolderId = null) {
+    const fd = new FormData();
+    fd.append('file', file);
+    if (targetFolderId) fd.append('folderId', targetFolderId);
+    await apiFetch('/api/files/upload', { method: 'POST', body: fd });
+  }
+
+  async function uploadFiles(fileList, targetFolderId = (state.view === 'all' ? state.folderId : null)) {
     if (!state.user) {
       $('loginModal').classList.remove('hidden');
       return;
@@ -348,13 +476,200 @@
 
     for (const file of files) {
       showToast(`Encrypting & uploading "${file.name}"...`);
-      const fd = new FormData();
-      fd.append('file', file);
-      if (state.folderId && state.view === 'all') fd.append('folderId', state.folderId);
-      await apiFetch('/api/files/upload', { method: 'POST', body: fd });
+      await uploadSingleFile(file, targetFolderId);
     }
     showToast(`Uploaded ${files.length} encrypted file(s)`);
     await Promise.all([loadProfile(), loadItems()]);
+  }
+
+  function readAllDirectoryEntries(dirReader) {
+    return new Promise((resolve, reject) => {
+      const entries = [];
+      const readBatch = () => {
+        dirReader.readEntries((batch) => {
+          if (!batch.length) resolve(entries);
+          else {
+            entries.push(...batch);
+            readBatch();
+          }
+        }, reject);
+      };
+      readBatch();
+    });
+  }
+
+  function fileFromEntry(fileEntry) {
+    return new Promise((resolve, reject) => fileEntry.file(resolve, reject));
+  }
+
+  async function uploadEntryTree(entry, parentFolderId, stats) {
+    if (entry.isFile) {
+      const file = await fileFromEntry(entry);
+      showToast(`Encrypting & uploading "${file.name}"...`);
+      await uploadSingleFile(file, parentFolderId);
+      stats.files += 1;
+      return;
+    }
+    if (entry.isDirectory) {
+      const res = await apiFetch('/api/folders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: entry.name, parentId: parentFolderId || null }),
+      });
+      const createdId = res?.folder?.id || null;
+      stats.folders += 1;
+      const children = await readAllDirectoryEntries(entry.createReader());
+      for (const child of children) {
+        await uploadEntryTree(child, createdId, stats);
+      }
+    }
+  }
+
+  async function uploadDroppedDataTransfer(dataTransfer, targetFolderId = (state.view === 'all' ? state.folderId : null)) {
+    if (!state.user) {
+      $('loginModal').classList.remove('hidden');
+      return;
+    }
+    const items = dataTransfer?.items ? Array.from(dataTransfer.items) : [];
+    const entries = items
+      .map((item) => (typeof item.webkitGetAsEntry === 'function' ? item.webkitGetAsEntry() : null))
+      .filter(Boolean);
+
+    if (!entries.length) {
+      if (dataTransfer?.files?.length) {
+        await uploadFiles(dataTransfer.files, targetFolderId);
+      }
+      return;
+    }
+
+    const stats = { files: 0, folders: 0 };
+    for (const entry of entries) {
+      await uploadEntryTree(entry, targetFolderId, stats);
+    }
+    if (stats.folders > 0) {
+      showToast(`Uploaded ${stats.folders} folder(s) & ${stats.files} file(s)`);
+    } else if (stats.files > 0) {
+      showToast(`Uploaded ${stats.files} encrypted file(s)`);
+    }
+    await Promise.all([loadProfile(), loadItems()]);
+  }
+
+  async function moveItem(type, id, targetFolderId, targetLabel = 'folder') {
+    if (!id || !type) return;
+    if (type === 'folder' && id === targetFolderId) return;
+    if (type === 'folder') {
+      await apiFetch(`/api/folders/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ parentId: targetFolderId || null }),
+      });
+    } else {
+      await apiFetch(`/api/files/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ folderId: targetFolderId || null }),
+      });
+    }
+    showToast(`Moved to ${targetLabel}`);
+    await loadItems();
+  }
+
+  async function trashItem(type, id) {
+    if (!id || !type) return;
+    await apiFetch(`/api/${type === 'folder' ? 'folders' : 'files'}/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ isTrashed: true }),
+    });
+    showToast('Moved to Trash');
+    await loadItems();
+  }
+
+  function openActionDialog({
+    title = 'Confirm',
+    message = '',
+    label = '',
+    placeholder = '',
+    inputValue = '',
+    hasInput = false,
+    confirmText = 'OK',
+    cancelText = 'Cancel',
+    danger = false,
+  }) {
+    return new Promise((resolve) => {
+      const modal = $('actionDialogModal');
+      const form = $('actionDialogForm');
+      const msgEl = $('actionDialogMessage');
+      const labelEl = $('actionDialogLabel');
+      const inputEl = $('actionDialogInput');
+      const confirmBtn = $('actionDialogConfirm');
+      const cancelBtn = $('actionDialogCancel');
+      const closeBtn = $('actionDialogClose');
+
+      $('actionDialogTitle').textContent = title;
+      msgEl.textContent = message;
+      msgEl.classList.toggle('hidden', !message);
+
+      labelEl.textContent = label;
+      labelEl.classList.toggle('hidden', !hasInput || !label);
+
+      inputEl.classList.toggle('hidden', !hasInput);
+      inputEl.required = hasInput;
+      inputEl.placeholder = placeholder;
+      inputEl.value = hasInput ? inputValue : '';
+
+      confirmBtn.textContent = confirmText;
+      confirmBtn.className = danger ? 'ios-btn-danger' : 'ios-btn-primary';
+      cancelBtn.textContent = cancelText;
+
+      const finish = (result) => {
+        modal.classList.add('hidden');
+        form.removeEventListener('submit', onSubmit);
+        cancelBtn.removeEventListener('click', onCancel);
+        closeBtn.removeEventListener('click', onCancel);
+        modal.removeEventListener('click', onBackdrop);
+        document.removeEventListener('keydown', onKeydown);
+        resolve(result);
+      };
+
+      const onSubmit = (e) => {
+        e.preventDefault();
+        if (hasInput) {
+          const val = inputEl.value.trim();
+          if (!val) {
+            inputEl.focus();
+            return;
+          }
+          finish(val);
+        } else {
+          finish(true);
+        }
+      };
+
+      const onCancel = () => finish(hasInput ? null : false);
+      const onBackdrop = (e) => {
+        if (e.target === modal) onCancel();
+      };
+      const onKeydown = (e) => {
+        if (e.key === 'Escape') onCancel();
+      };
+
+      form.addEventListener('submit', onSubmit);
+      cancelBtn.addEventListener('click', onCancel);
+      closeBtn.addEventListener('click', onCancel);
+      modal.addEventListener('click', onBackdrop);
+      document.addEventListener('keydown', onKeydown);
+
+      modal.classList.remove('hidden');
+      setTimeout(() => {
+        if (hasInput) {
+          inputEl.focus();
+          inputEl.select();
+        } else {
+          confirmBtn.focus();
+        }
+      }, 20);
+    });
   }
 
   async function createFolder() {
@@ -362,8 +677,14 @@
       $('loginModal').classList.remove('hidden');
       return;
     }
-    const name = prompt('Folder name:');
-    if (!name || !name.trim()) return;
+    const name = await openActionDialog({
+      title: 'New Folder',
+      label: 'Folder name',
+      placeholder: 'Untitled folder',
+      hasInput: true,
+      confirmText: 'Create',
+    });
+    if (!name) return;
     await apiFetch('/api/folders', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -371,6 +692,57 @@
     });
     showToast('Folder created');
     await loadItems();
+  }
+
+  async function openFolderColorModal(folder) {
+    if (!folder) return;
+    const modal = $('folderColorModal');
+    const preview = $('folderColorPreview');
+    const swatchesEl = $('folderColorSwatches');
+    const customInput = $('folderCustomHex');
+    let current = folder.color || 'orange';
+
+    $('folderColorTitle').textContent = `Color: ${folder.name}`;
+    const renderPreview = (c) => {
+      preview.innerHTML = renderFolderSvg(c, 'preview');
+      customInput.value = resolveFolderColors(c).bottom;
+    };
+
+    const applyColor = async (nextColor) => {
+      current = nextColor;
+      renderPreview(nextColor);
+      swatchesEl.querySelectorAll('.color-swatch').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.color === nextColor);
+      });
+      await apiFetch(`/api/folders/${encodeURIComponent(folder.id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ color: nextColor }),
+      });
+      folder.color = nextColor;
+      renderItems();
+    };
+
+    swatchesEl.innerHTML = Object.entries(FOLDER_COLORS)
+      .map(([key, c]) => `
+        <button type="button" class="color-swatch ${current === key ? 'active' : ''}" data-color="${key}" style="background: linear-gradient(180deg, ${c.top}, ${c.bottom})" title="${c.name}">
+          ${current === key ? '✓' : ''}
+        </button>
+      `)
+      .join('');
+
+    swatchesEl.onclick = (e) => {
+      const btn = e.target.closest('.color-swatch');
+      if (!btn) return;
+      applyColor(btn.dataset.color).catch((err) => showToast(err.message));
+    };
+
+    customInput.onchange = () => {
+      applyColor(customInput.value).catch((err) => showToast(err.message));
+    };
+
+    renderPreview(current);
+    modal.classList.remove('hidden');
   }
 
   async function createShareLink(targetType, targetId) {
@@ -559,18 +931,23 @@
       await loadNotifications();
     };
 
-    $('btnUser').onclick = (e) => {
-      e.stopPropagation();
-      $('userDropdown').classList.toggle('hidden');
+    const openUserTarget = () => {
+      window.location.href = getAccountPortalUrl();
     };
 
-    $('actOpenLogin').onclick = () => { $('userDropdown').classList.add('hidden'); $('loginModal').classList.remove('hidden'); };
-    $('btnBannerLogin').onclick = () => $('loginModal').classList.remove('hidden');
+    $('sidebarUserCard').onclick = openUserTarget;
+    $('sidebarUserCard').onkeydown = (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        openUserTarget();
+      }
+    };
+    $('btnBannerLogin').onclick = openUserTarget;
 
-    $('actLogout').onclick = () => {
+    $('actLogout').onclick = (e) => {
+      e.stopPropagation();
       clearAuthToken();
       state.user = null;
-      $('userDropdown').classList.add('hidden');
       syncAuthUI();
       showToast('Signed out');
     };
@@ -627,6 +1004,9 @@
         if (act === 'download-file') {
           const f = state.files.find((x) => x.id === id);
           await downloadFile(id, f?.name);
+        } else if (act === 'color-folder') {
+          const folder = state.folders.find((x) => x.id === id);
+          await openFolderColorModal(folder);
         } else if (act === 'share-file') {
           await createShareLink('file', id);
         } else if (act === 'share-folder') {
@@ -643,8 +1023,14 @@
           const isFolder = act === 'rename-folder';
           const list = isFolder ? state.folders : state.files;
           const cur = list.find((x) => x.id === id);
-          const nextName = prompt('New name:', cur?.name || '');
-          if (!nextName || !nextName.trim()) return;
+          const nextName = await openActionDialog({
+            title: isFolder ? 'Rename Folder' : 'Rename File',
+            label: 'New name',
+            inputValue: cur?.name || '',
+            hasInput: true,
+            confirmText: 'Save',
+          });
+          if (!nextName) return;
           await apiFetch(`/api/${isFolder ? 'folders' : 'files'}/${encodeURIComponent(id)}`, {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
@@ -661,7 +1047,13 @@
           });
           await loadItems();
         } else if (act === 'purge-file' || act === 'purge-folder') {
-          if (!confirm('Permanently delete? This cannot be undone.')) return;
+          const confirmed = await openActionDialog({
+            title: 'Permanently Delete',
+            message: 'Are you sure you want to permanently delete this item? This cannot be undone.',
+            confirmText: 'Delete',
+            danger: true,
+          });
+          if (!confirmed) return;
           const isFolder = act === 'purge-folder';
           await apiFetch(`/api/${isFolder ? 'folders' : 'files'}/${encodeURIComponent(id)}`, { method: 'DELETE' });
           await Promise.all([loadProfile(), loadItems()]);
@@ -689,8 +1081,137 @@
       btn.onclick = () => $(btn.dataset.close).classList.add('hidden');
     });
 
+    const clearDropHighlights = () => {
+      document.querySelectorAll('.drop-target').forEach((el) => el.classList.remove('drop-target'));
+    };
+
+    const isExternalFileDrag = (e) => {
+      if (state.dragItem) return false;
+      const types = e.dataTransfer?.types;
+      return Boolean(types && Array.from(types).includes('Files'));
+    };
+
+    const itemsEl = $('itemsContainer');
+    itemsEl.addEventListener('dragstart', (e) => {
+      const card = e.target.closest('.item-card[draggable="true"]');
+      if (!card) return;
+      state.dragItem = {
+        type: card.dataset.dragType,
+        id: card.dataset.dragId,
+        name: card.dataset.dragName || 'item',
+      };
+      card.classList.add('is-dragging');
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', `${state.dragItem.type}:${state.dragItem.id}`);
+      }
+    });
+
+    itemsEl.addEventListener('dragend', () => {
+      state.dragItem = null;
+      document.querySelectorAll('.item-card.is-dragging').forEach((el) => el.classList.remove('is-dragging'));
+      clearDropHighlights();
+      $('dropOverlay').classList.add('hidden');
+    });
+
+    itemsEl.addEventListener('dragover', (e) => {
+      const folderCard = e.target.closest('.item-card[data-drop-folder]');
+      if (!folderCard) return;
+      const targetId = folderCard.dataset.dropFolder;
+      if (state.dragItem && state.dragItem.type === 'folder' && state.dragItem.id === targetId) return;
+      if (!state.dragItem && !isExternalFileDrag(e)) return;
+
+      e.preventDefault();
+      e.stopPropagation();
+      $('dropOverlay').classList.add('hidden');
+      if (e.dataTransfer) e.dataTransfer.dropEffect = state.dragItem ? 'move' : 'copy';
+      clearDropHighlights();
+      folderCard.classList.add('drop-target');
+    });
+
+    itemsEl.addEventListener('dragleave', (e) => {
+      const folderCard = e.target.closest('.item-card[data-drop-folder]');
+      if (folderCard && !folderCard.contains(e.relatedTarget)) {
+        folderCard.classList.remove('drop-target');
+      }
+    });
+
+    itemsEl.addEventListener('drop', (e) => {
+      const folderCard = e.target.closest('.item-card[data-drop-folder]');
+      if (!folderCard) return;
+      e.preventDefault();
+      e.stopPropagation();
+      clearDropHighlights();
+      $('dropOverlay').classList.add('hidden');
+
+      const targetId = folderCard.dataset.dropFolder;
+      const targetName = folderCard.dataset.dragName || 'folder';
+
+      if (state.dragItem) {
+        const dragged = state.dragItem;
+        state.dragItem = null;
+        if (dragged.type === 'folder' && dragged.id === targetId) return;
+        moveItem(dragged.type, dragged.id, targetId, `"${targetName}"`).catch((err) => showToast(err.message));
+      } else if (isExternalFileDrag(e)) {
+        uploadDroppedDataTransfer(e.dataTransfer, targetId).catch((err) => showToast(err.message));
+      }
+    });
+
+    const breadcrumbsEl = $('breadcrumbs');
+    breadcrumbsEl.addEventListener('dragover', (e) => {
+      if (!state.dragItem) return;
+      const crumb = e.target.closest('.crumb-btn[data-folder]');
+      if (!crumb) return;
+      const targetId = crumb.dataset.folder || null;
+      if (targetId === (state.folderId || null)) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+      clearDropHighlights();
+      crumb.classList.add('drop-target');
+    });
+
+    breadcrumbsEl.addEventListener('dragleave', (e) => {
+      const crumb = e.target.closest('.crumb-btn[data-folder]');
+      if (crumb && !crumb.contains(e.relatedTarget)) crumb.classList.remove('drop-target');
+    });
+
+    breadcrumbsEl.addEventListener('drop', (e) => {
+      if (!state.dragItem) return;
+      const crumb = e.target.closest('.crumb-btn[data-folder]');
+      if (!crumb) return;
+      e.preventDefault();
+      clearDropHighlights();
+      const targetId = crumb.dataset.folder || null;
+      if (targetId === (state.folderId || null)) return;
+      const dragged = state.dragItem;
+      state.dragItem = null;
+      moveItem(dragged.type, dragged.id, targetId, `"${crumb.textContent.trim()}"`).catch((err) => showToast(err.message));
+    });
+
+    document.querySelectorAll('[data-view="trash"]').forEach((trashEl) => {
+      trashEl.addEventListener('dragover', (e) => {
+        if (!state.dragItem) return;
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+        clearDropHighlights();
+        trashEl.classList.add('drop-target');
+      });
+      trashEl.addEventListener('dragleave', (e) => {
+        if (!trashEl.contains(e.relatedTarget)) trashEl.classList.remove('drop-target');
+      });
+      trashEl.addEventListener('drop', (e) => {
+        if (!state.dragItem) return;
+        e.preventDefault();
+        clearDropHighlights();
+        const dragged = state.dragItem;
+        state.dragItem = null;
+        trashItem(dragged.type, dragged.id).catch((err) => showToast(err.message));
+      });
+    });
+
     const stage = $('driveStage');
     stage.addEventListener('dragover', (e) => {
+      if (!isExternalFileDrag(e)) return;
       e.preventDefault();
       $('dropOverlay').classList.remove('hidden');
     });
@@ -698,21 +1219,34 @@
       if (!stage.contains(e.relatedTarget)) $('dropOverlay').classList.add('hidden');
     });
     stage.addEventListener('drop', (e) => {
+      if (!isExternalFileDrag(e)) return;
       e.preventDefault();
       $('dropOverlay').classList.add('hidden');
-      if (e.dataTransfer?.files?.length) {
-        uploadFiles(e.dataTransfer.files).catch((err) => showToast(err.message));
-      }
+      uploadDroppedDataTransfer(e.dataTransfer).catch((err) => showToast(err.message));
     });
 
     document.addEventListener('click', () => {
       $('newDropdown').classList.add('hidden');
       $('notifPanel').classList.add('hidden');
-      $('userDropdown').classList.add('hidden');
     });
+
+    const syncSharedSession = async () => {
+      const hasToken = Boolean(getAuthToken());
+      if (hasToken && !state.user) {
+        const ok = await loadProfile();
+        if (ok) await loadItems();
+      } else if (!hasToken && state.user) {
+        state.user = null;
+        syncAuthUI();
+      }
+    };
+
+    window.addEventListener('focus', () => { syncSharedSession(); });
+    window.addEventListener('storage', () => { syncSharedSession(); });
   }
 
   async function init() {
+    consumeUrlAuthToken();
     const shareToken = new URLSearchParams(location.search).get('share');
     if (shareToken) {
       await initShareView(shareToken);

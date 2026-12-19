@@ -30,6 +30,7 @@ async function ensureSchema(env) {
         user_id INTEGER NOT NULL,
         parent_id TEXT DEFAULT NULL,
         name TEXT NOT NULL,
+        color TEXT NOT NULL DEFAULT 'orange',
         is_trashed INTEGER NOT NULL DEFAULT 0,
         created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
         updated_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
@@ -75,7 +76,13 @@ async function ensureSchema(env) {
         created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
       )`),
       env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_file_notifications_user ON file_notifications(user_id, is_read, created_at)`),
-    ]).catch((err) => {
+    ])
+      .then(() =>
+        env.DB.prepare("ALTER TABLE file_folders ADD COLUMN color TEXT NOT NULL DEFAULT 'orange'")
+          .run()
+          .catch(() => {})
+      )
+      .catch((err) => {
       schemaInitPromise = null;
       throw err;
     });
@@ -200,6 +207,7 @@ async function verifySpac2Jwt(env, token) {
       user_id: Number(payload.user_id),
       username: payload.username || "",
       email: payload.email || "",
+      avatar: payload.avatar || "",
     };
   } catch {
     return null;
@@ -601,7 +609,7 @@ export default {
         if (q) {
           const like = `%${q}%`;
           const fRes = await env.DB.prepare(
-            "SELECT id, parent_id, name, is_trashed, created_at, updated_at FROM file_folders WHERE user_id = ? AND is_trashed = 0 AND LOWER(name) LIKE ? ORDER BY name ASC"
+            "SELECT id, parent_id, name, color, is_trashed, created_at, updated_at FROM file_folders WHERE user_id = ? AND is_trashed = 0 AND LOWER(name) LIKE ? ORDER BY name ASC"
           )
             .bind(uid, like)
             .all();
@@ -628,7 +636,7 @@ export default {
           files = iRes.results || [];
         } else if (view === "trash") {
           const fRes = await env.DB.prepare(
-            "SELECT id, parent_id, name, is_trashed, created_at, updated_at FROM file_folders WHERE user_id = ? AND is_trashed = 1 ORDER BY updated_at DESC"
+            "SELECT id, parent_id, name, color, is_trashed, created_at, updated_at FROM file_folders WHERE user_id = ? AND is_trashed = 1 ORDER BY updated_at DESC"
           )
             .bind(uid)
             .all();
@@ -642,12 +650,12 @@ export default {
         } else {
           const fRes = folderId
             ? await env.DB.prepare(
-                "SELECT id, parent_id, name, is_trashed, created_at, updated_at FROM file_folders WHERE user_id = ? AND parent_id = ? AND is_trashed = 0 ORDER BY name ASC"
+                "SELECT id, parent_id, name, color, is_trashed, created_at, updated_at FROM file_folders WHERE user_id = ? AND parent_id = ? AND is_trashed = 0 ORDER BY name ASC"
               )
                 .bind(uid, folderId)
                 .all()
             : await env.DB.prepare(
-                "SELECT id, parent_id, name, is_trashed, created_at, updated_at FROM file_folders WHERE user_id = ? AND parent_id IS NULL AND is_trashed = 0 ORDER BY name ASC"
+                "SELECT id, parent_id, name, color, is_trashed, created_at, updated_at FROM file_folders WHERE user_id = ? AND parent_id IS NULL AND is_trashed = 0 ORDER BY name ASC"
               )
                 .bind(uid)
                 .all();
@@ -677,15 +685,16 @@ export default {
         const body = await request.json().catch(() => ({}));
         const name = sanitizeName(body.name, "New Folder");
         const parentId = body.parentId || null;
+        const color = typeof body.color === "string" && body.color.trim() ? body.color.trim().slice(0, 32) : "orange";
         const id = crypto.randomUUID();
 
         await env.DB.prepare(
-          "INSERT INTO file_folders (id, user_id, parent_id, name) VALUES (?, ?, ?, ?)"
+          "INSERT INTO file_folders (id, user_id, parent_id, name, color) VALUES (?, ?, ?, ?, ?)"
         )
-          .bind(id, uid, parentId, name)
+          .bind(id, uid, parentId, name, color)
           .run();
 
-        return jsonRes(request, { ok: true, folder: { id, parent_id: parentId, name } }, 201);
+        return jsonRes(request, { ok: true, folder: { id, parent_id: parentId, name, color } }, 201);
       }
 
       // PATCH /api/folders/:id
@@ -700,11 +709,21 @@ export default {
         const name = body.name !== undefined ? sanitizeName(body.name, existing.name) : existing.name;
         const isTrashed = body.isTrashed !== undefined ? (body.isTrashed ? 1 : 0) : existing.is_trashed;
         const parentId = body.parentId !== undefined ? body.parentId : existing.parent_id;
+        const color = body.color !== undefined && typeof body.color === "string" && body.color.trim()
+          ? body.color.trim().slice(0, 32)
+          : (existing.color || "orange");
+
+        if (parentId !== undefined && parentId !== null) {
+          if (parentId === id) return errRes(request, 400, "Cannot move a folder into itself");
+          if (await isFolderDescendant(env, uid, id, parentId)) {
+            return errRes(request, 400, "Cannot move a folder into its own subfolder");
+          }
+        }
 
         await env.DB.prepare(
-          "UPDATE file_folders SET name = ?, is_trashed = ?, parent_id = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ? AND user_id = ?"
+          "UPDATE file_folders SET name = ?, is_trashed = ?, parent_id = ?, color = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ? AND user_id = ?"
         )
-          .bind(name, isTrashed, parentId, id, uid)
+          .bind(name, isTrashed, parentId, color, id, uid)
           .run();
 
         return jsonRes(request, { ok: true });
