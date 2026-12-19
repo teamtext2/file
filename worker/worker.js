@@ -317,11 +317,31 @@ async function authenticateUser(request, env, url) {
   return fetchAuthServerProfile(env, token);
 }
 
-/* -------------------- AES-256-GCM + HKDF Key Management -------------------- */
+/* -------------------- AES-256-GCM + HKDF Key Management (Isolate Cached) -------------------- */
+const userKekCache = new Map();
+let cachedMasterKeySecret = "";
+let cachedMasterBaseKey = null;
+
+async function getMasterBaseKey(secret) {
+  if (cachedMasterBaseKey && cachedMasterKeySecret === secret) return cachedMasterBaseKey;
+  cachedMasterKeySecret = secret;
+  cachedMasterBaseKey = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(secret),
+    "HKDF",
+    false,
+    ["deriveKey"]
+  );
+  return cachedMasterBaseKey;
+}
+
 async function getOrCreateUserKek(env, userId) {
   if (!env.FILE_MASTER_SECRET) {
     throw new Error("FILE_MASTER_SECRET is not configured");
   }
+
+  const cacheKey = `${userId}`;
+  if (userKekCache.has(cacheKey)) return userKekCache.get(cacheKey);
 
   let row = await env.DB.prepare("SELECT key_salt FROM file_user_keys WHERE user_id = ?")
     .bind(userId)
@@ -339,15 +359,8 @@ async function getOrCreateUserKek(env, userId) {
       .first();
   }
 
-  const baseKey = await crypto.subtle.importKey(
-    "raw",
-    enc.encode(env.FILE_MASTER_SECRET),
-    "HKDF",
-    false,
-    ["deriveKey"]
-  );
-
-  return crypto.subtle.deriveKey(
+  const baseKey = await getMasterBaseKey(env.FILE_MASTER_SECRET);
+  const kek = await crypto.subtle.deriveKey(
     {
       name: "HKDF",
       hash: "SHA-256",
@@ -359,10 +372,14 @@ async function getOrCreateUserKek(env, userId) {
     false,
     ["encrypt", "decrypt"]
   );
+
+  if (userKekCache.size > 500) userKekCache.clear();
+  userKekCache.set(cacheKey, kek);
+  return kek;
 }
 
-async function encryptFileForR2(env, userId, fileId, plainBuffer) {
-  const kek = await getOrCreateUserKek(env, userId);
+async function encryptFileForR2(env, userId, fileId, plainBuffer, opts = {}) {
+  const kek = opts.kek || (await getOrCreateUserKek(env, userId));
 
   // Unique 256-bit DEK per file
   const rawDek = crypto.getRandomValues(new Uint8Array(32));
@@ -375,29 +392,21 @@ async function encryptFileForR2(env, userId, fileId, plainBuffer) {
   );
 
   const fileIv = crypto.getRandomValues(new Uint8Array(12));
-  const aad = enc.encode(`${userId}:${fileId}`);
-  const ciphertext = await crypto.subtle.encrypt(
-    { name: "AES-GCM", iv: fileIv, additionalData: aad },
-    dekKey,
-    plainBuffer
-  );
-
-  // Wrap DEK with user's KEK for storage in D1
   const dekIv = crypto.getRandomValues(new Uint8Array(12));
-  const wrappedDek = await crypto.subtle.encrypt(
-    { name: "AES-GCM", iv: dekIv, additionalData: aad },
-    kek,
-    rawDek
-  );
+  const aad = enc.encode(`${userId}:${fileId}`);
 
-  const digest = await crypto.subtle.digest("SHA-256", plainBuffer);
+  const [ciphertext, wrappedDek, digest] = await Promise.all([
+    crypto.subtle.encrypt({ name: "AES-GCM", iv: fileIv, additionalData: aad }, dekKey, plainBuffer),
+    crypto.subtle.encrypt({ name: "AES-GCM", iv: dekIv, additionalData: aad }, kek, rawDek),
+    opts.skipDigest ? Promise.resolve(null) : crypto.subtle.digest("SHA-256", plainBuffer),
+  ]);
 
   return {
     ciphertext,
     wrappedDek: toB64Url(wrappedDek),
     dekIv: toB64Url(dekIv),
     fileIv: toB64Url(fileIv),
-    sha256Plain: toHex(digest),
+    sha256Plain: digest ? toHex(digest) : "",
   };
 }
 
@@ -1223,31 +1232,51 @@ export default {
         const mimeType = file.type || "application/octet-stream";
         const plainBuffer = await file.arrayBuffer();
 
-        const encResult = await encryptFileForR2(env, uid, fileId, plainBuffer);
+        const thumbFile = form.get("thumb");
+        const hasThumb =
+          thumbFile &&
+          typeof thumbFile !== "string" &&
+          typeof thumbFile.arrayBuffer === "function" &&
+          thumbFile.size > 0 &&
+          thumbFile.size <= 131072;
+
+        const [kek, thumbBuf] = await Promise.all([
+          getOrCreateUserKek(env, uid),
+          hasThumb ? thumbFile.arrayBuffer() : Promise.resolve(null),
+        ]);
+
+        const [encResult, thumbEnc] = await Promise.all([
+          encryptFileForR2(env, uid, fileId, plainBuffer, { kek }),
+          thumbBuf ? encryptFileForR2(env, uid, `${fileId}:thumb`, thumbBuf, { kek, skipDigest: true }) : Promise.resolve(null),
+        ]);
+
         const r2Key = `vault/${uid}/${fileId}.enc`;
-
-        await env.FILE_BUCKET.put(r2Key, encResult.ciphertext, {
-          httpMetadata: { contentType: "application/octet-stream" },
-          customMetadata: { encrypted: "aes-256-gcm", userId: String(uid) },
-        });
-
         let thumbR2Key = null;
         let thumbWrappedDek = null;
         let thumbDekIv = null;
         let thumbIv = null;
-        const thumbFile = form.get("thumb");
-        if (thumbFile && typeof thumbFile !== "string" && typeof thumbFile.arrayBuffer === "function" && thumbFile.size > 0 && thumbFile.size <= 131072) {
-          const thumbBuf = await thumbFile.arrayBuffer();
-          const thumbEnc = await encryptFileForR2(env, uid, `${fileId}:thumb`, thumbBuf);
+
+        const r2Puts = [
+          env.FILE_BUCKET.put(r2Key, encResult.ciphertext, {
+            httpMetadata: { contentType: "application/octet-stream" },
+            customMetadata: { encrypted: "aes-256-gcm", userId: String(uid) },
+          }),
+        ];
+
+        if (thumbEnc) {
           thumbR2Key = `vault/${uid}/${fileId}.thumb.enc`;
           thumbWrappedDek = thumbEnc.wrappedDek;
           thumbDekIv = thumbEnc.dekIv;
           thumbIv = thumbEnc.fileIv;
-          await env.FILE_BUCKET.put(thumbR2Key, thumbEnc.ciphertext, {
-            httpMetadata: { contentType: "application/octet-stream" },
-            customMetadata: { encrypted: "aes-256-gcm", kind: "thumb", userId: String(uid) },
-          });
+          r2Puts.push(
+            env.FILE_BUCKET.put(thumbR2Key, thumbEnc.ciphertext, {
+              httpMetadata: { contentType: "application/octet-stream" },
+              customMetadata: { encrypted: "aes-256-gcm", kind: "thumb", userId: String(uid) },
+            })
+          );
         }
+
+        await Promise.all(r2Puts);
 
         try {
           await env.DB.prepare(
@@ -1280,14 +1309,6 @@ export default {
           await deleteR2KeysInBatches(env, [r2Key, thumbR2Key]).catch(() => {});
           throw dbErr;
         }
-
-        await addNotification(
-          env,
-          uid,
-          "Encrypted & Uploaded",
-          `"${safeName}" encrypted (AES-256-GCM) and stored safely.`,
-          "success"
-        );
 
         return jsonRes(
           request,
