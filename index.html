@@ -1,7 +1,8 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" translate="no" class="notranslate">
 <head>
   <meta charset="UTF-8" />
+  <meta name="google" content="notranslate" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -57,7 +58,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/file.css?v=14" />
+  <link rel="stylesheet" href="css/file.css?v=17" />
   <!-- Google tag (gtag.js) -->
   <script async src="https://www.googletagmanager.com/gtag/js?id=G-JCMEMFLZ14"></script>
   <script>
@@ -70,6 +71,7 @@
   <script defer src="https://team.spac2.com/pageview/tracker.js"></script>
 </head>
 <body>
+  <canvas id="webgpuAmbient" class="webgpu-ambient" aria-hidden="true"></canvas>
   <!-- Public Share View (when ?share=TOKEN is present) -->
   <div id="shareView" class="share-shell hidden">
     <header class="share-header">
@@ -124,6 +126,10 @@
           <button type="button" id="actUploadFile" class="popover-item">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
             <span>Upload Files</span>
+          </button>
+          <button type="button" id="actUploadFolder" class="popover-item">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><polyline points="15 13 12 10 9 13"/><line x1="12" y1="10" x2="12" y2="16"/></svg>
+            <span>Upload Folder</span>
           </button>
         </div>
       </div>
@@ -220,7 +226,7 @@
       <div class="search-bar-wrap">
         <div class="search-box">
           <svg class="search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          <input type="text" id="searchInput" placeholder="Search files and folders" autocomplete="off" />
+          <input type="text" id="searchInput" placeholder="Search" autocomplete="off" />
           <button type="button" id="btnClearSearch" class="clear-x hidden" aria-label="Clear">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
           </button>
@@ -255,17 +261,10 @@
           </div>
         </div>
 
-        <div id="authBanner" class="auth-banner hidden">
-          <div class="auth-banner-copy">
-            <span class="auth-banner-ico">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-            </span>
-            <div>
-              <strong>Sign in with your Spac2 Account</strong>
-              <p>Files are encrypted with AES-256-GCM before R2 storage, with per-user keys secured in D1.</p>
-            </div>
-          </div>
-          <button type="button" id="btnBannerLogin" class="ios-btn-primary">Sign in</button>
+        <div id="authBanner" class="auth-banner-simple hidden">
+          <button type="button" id="btnBannerLogin" class="ios-btn-primary lg">
+            <span>Go to Spac2 File</span>
+          </button>
         </div>
 
         <div id="itemsContainer" class="items-grid"></div>
@@ -281,6 +280,7 @@
   </div>
 
   <input type="file" id="fileInput" multiple hidden />
+  <input type="file" id="folderInput" webkitdirectory directory multiple hidden />
 
   <!-- Login iOS Sheet -->
   <div id="loginModal" class="modal-backdrop hidden">
@@ -402,6 +402,11 @@
   <div id="ctxBackdrop" class="ctx-backdrop hidden"></div>
   <div id="itemContextMenu" class="ios-context-menu hidden" role="menu"></div>
 
+  <!-- Mobile Floating + Action Button -->
+  <button type="button" id="mobileFabNew" class="mobile-fab mobile-only" aria-label="New or Upload">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+  </button>
+
   <!-- Mobile iOS Floating Tab Bar -->
   <nav class="ios-tabbar mobile-only" id="mobileTabbar" aria-label="Quick navigation">
     <button type="button" class="tabbar-item active" data-view="all">
@@ -424,6 +429,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script src="js/file.js?v=12"></script>
+  <script src="js/file.js?v=16"></script>
 </body>
 </html>

@@ -87,6 +87,7 @@
     view: 'all',
     folderId: null,
     viewMode: 'grid',
+    sortBy: 'name_asc',
     searchQuery: '',
     user: null,
     lastToken: '',
@@ -100,46 +101,66 @@
 
   const $ = (id) => document.getElementById(id);
 
+  const TOKEN_KEYS = [
+    'auth_token',
+    'spac2_jwt',
+    'spac2_token',
+    'text2_jwt',
+    'spac2os_token',
+    'text2os_token',
+    'text2_auth_token',
+    'token',
+    'jwt',
+  ];
+  const authBroadcast = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('spac2_auth_sync') : null;
+
   function getAuthToken() {
-    let token =
-      localStorage.getItem('auth_token') ||
-      localStorage.getItem('spac2_jwt') ||
-      localStorage.getItem('text2_jwt') ||
-      localStorage.getItem('spac2os_token') ||
-      localStorage.getItem('text2os_token') ||
-      localStorage.getItem('text2_auth_token') ||
-      '';
-    if (!token && document.cookie) {
-      const m = document.cookie.match(/(?:^|;\s*)auth_token=([^;]+)/);
-      if (m && m[1]) {
-        try { token = decodeURIComponent(m[1]); } catch { token = m[1]; }
+    let token = '';
+    for (const k of TOKEN_KEYS) {
+      const v = localStorage.getItem(k);
+      if (v && v.trim()) {
+        token = v.trim();
+        break;
       }
     }
-    return (token || '').trim();
+    if (!token && document.cookie) {
+      for (const k of TOKEN_KEYS) {
+        const re = new RegExp(`(?:^|;\\s*)${k}=([^;]+)`);
+        const m = document.cookie.match(re);
+        if (m && m[1]) {
+          try { token = decodeURIComponent(m[1]).trim(); } catch { token = m[1].trim(); }
+          if (token) break;
+        }
+      }
+    }
+    return token;
   }
 
   function setAuthToken(token) {
     if (!token) return;
-    localStorage.setItem('auth_token', token);
+    const clean = String(token).trim();
+    localStorage.setItem('auth_token', clean);
     if (location.hostname.endsWith('spac2.com')) {
-      document.cookie = `auth_token=${encodeURIComponent(token)}; domain=.spac2.com; path=/; max-age=2592000; SameSite=Lax; Secure`;
+      document.cookie = `auth_token=${encodeURIComponent(clean)}; domain=.spac2.com; path=/; max-age=2592000; SameSite=Lax; Secure`;
     }
+    try { authBroadcast?.postMessage({ type: 'login', token: clean }); } catch {}
   }
 
   function clearAuthToken() {
-    ['auth_token', 'spac2_jwt', 'text2_jwt', 'spac2os_token', 'text2os_token', 'text2_auth_token'].forEach((k) =>
-      localStorage.removeItem(k)
-    );
+    TOKEN_KEYS.forEach((k) => localStorage.removeItem(k));
     if (location.hostname.endsWith('spac2.com')) {
-      document.cookie = 'auth_token=; domain=.spac2.com; path=/; max-age=0';
+      ['auth_token', 'spac2_jwt', 'spac2_token', 'text2_jwt', 'spac2os_token'].forEach((k) => {
+        document.cookie = `${k}=; domain=.spac2.com; path=/; max-age=0`;
+      });
     }
+    try { authBroadcast?.postMessage({ type: 'logout' }); } catch {}
   }
 
   function consumeUrlAuthToken() {
     const search = new URLSearchParams(location.search);
     const hashStr = location.hash.startsWith('#') ? location.hash.slice(1) : location.hash;
     const hash = new URLSearchParams(hashStr.includes('=') ? hashStr : '');
-    const keys = ['token', 'auth_token', 'jwt'];
+    const keys = ['token', 'auth_token', 'jwt', 'access_token', 'session_token'];
     let found = '';
     for (const k of keys) {
       if (search.get(k)) {
@@ -210,11 +231,13 @@
       .replace(/'/g, '&#39;');
   }
 
-  function sanitizeHttpUrl(raw) {
+  function sanitizeHttpUrl(raw, base = AUTH_BASE) {
     const val = String(raw || '').trim();
     if (!val) return '';
     if (/^https?:\/\//i.test(val)) return val;
-    if (val.startsWith('/') && !val.startsWith('//')) return `${AUTH_BASE}${val}`;
+    if (/^data:image\/(png|jpe?g|webp|gif);base64,[a-z0-9+/=]+$/i.test(val)) return val;
+    if (val.startsWith('//')) return `https:${val}`;
+    if (val.startsWith('/') && !val.startsWith('//')) return `${base}${val}`;
     return '';
   }
 
@@ -326,19 +349,23 @@
       state.lastToken = token;
       const data = await apiFetch('/api/me');
       state.user = data.user;
-      if (state.user && !state.user.avatar) {
+      if (state.user && (!state.user.avatar || !state.user.name)) {
         try {
           const pRes = await fetch(`${AUTH_BASE}/api/profile`, {
             headers: { Authorization: `Bearer ${token}` },
           });
           if (pRes.ok) {
             const pData = await pRes.json().catch(() => ({}));
-            const pu = pData?.user || pData;
-            const av = pu?.avatar || pu?.avatar_url || pu?.picture || '';
+            const pu = pData?.user || pData?.data || pData;
+            const av =
+              pu?.avatar || pu?.avatar_url || pu?.avatarUrl || pu?.picture || pu?.photo_url || pu?.image || pu?.profile_image || pu?.icon || '';
             const safeAv = sanitizeHttpUrl(av);
-            if (safeAv) {
-              state.user.avatar = safeAv;
+            if (safeAv) state.user.avatar = safeAv;
+            if (!state.user.name && (pu?.name || pu?.display_name || pu?.full_name)) {
+              state.user.name = pu.name || pu.display_name || pu.full_name;
             }
+            if (!state.user.username && pu?.username) state.user.username = pu.username;
+            if (!state.user.email && pu?.email) state.user.email = pu.email;
           }
         } catch {
           // Ignore avatar fallback error
@@ -375,17 +402,23 @@
     const avatarImg = $('userAvatarImg');
 
     if (signedIn) {
-      const label = state.user.username || state.user.email || `User #${state.user.user_id}`;
+      const label = state.user.name || state.user.username || state.user.email || `User #${state.user.user_id}`;
       $('userName').textContent = label;
-      $('userEmailLabel').textContent = state.user.email || 'spac2.com/acc';
+      $('userEmailLabel').textContent = state.user.email || state.user.username || 'spac2.com/acc';
       avatarLetter.textContent = label.slice(0, 1).toUpperCase();
 
       const safeAvatar = sanitizeHttpUrl(state.user.avatar);
       if (safeAvatar) {
+        let triedSpac2Fallback = false;
         avatarImg.src = safeAvatar;
         avatarImg.classList.remove('hidden');
         avatarLetter.classList.add('hidden');
         avatarImg.onerror = () => {
+          if (!triedSpac2Fallback && safeAvatar.startsWith(`${AUTH_BASE}/`)) {
+            triedSpac2Fallback = true;
+            avatarImg.src = safeAvatar.replace(AUTH_BASE, 'https://spac2.com');
+            return;
+          }
           avatarImg.classList.add('hidden');
           avatarLetter.classList.remove('hidden');
         };
@@ -650,16 +683,33 @@
     }
 
     const isTouchOnly = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
-    const folderCards = state.folders.map((f) => {
+    const sortList = (list, isFolder) => {
+      const copy = [...list];
+      copy.sort((a, b) => {
+        if (state.sortBy === 'name_desc') return String(b.name || '').localeCompare(String(a.name || ''));
+        if (state.sortBy === 'date_desc') {
+          return new Date(b.updated_at || b.created_at || 0) - new Date(a.updated_at || a.created_at || 0);
+        }
+        if (state.sortBy === 'size_desc' && !isFolder) {
+          return Number(b.size_bytes || 0) - Number(a.size_bytes || 0);
+        }
+        return String(a.name || '').localeCompare(String(b.name || ''));
+      });
+      return copy;
+    };
+
+    let cardIdx = 0;
+    const folderCards = sortList(state.folders, true).map((f) => {
       const isTrash = state.view === 'trash';
       const canDrag = !isTrash && !isTouchOnly;
       const isSyncing = state.syncingIds.has(f.id);
+      const stagger = Math.min(cardIdx++, 14);
       const colorInfo = resolveFolderColors(f.color);
       const tagBadge = f.color && f.color !== 'orange'
         ? `<span style="width:7px;height:7px;border-radius:50%;background:${colorInfo.bottom};display:inline-block;"></span>`
         : '';
       return `
-        <div class="item-card ${isSyncing ? 'is-syncing' : ''}" ${canDrag ? 'draggable="true"' : ''} data-drag-type="folder" data-drag-id="${escapeHtml(f.id)}" data-drag-name="${escapeHtml(f.name)}" ${isTrash ? '' : `data-drop-folder="${escapeHtml(f.id)}"`}>
+        <div class="item-card ${isSyncing ? 'is-syncing' : ''}" style="--stagger:${stagger}" ${canDrag ? 'draggable="true"' : ''} data-drag-type="folder" data-drag-id="${escapeHtml(f.id)}" data-drag-name="${escapeHtml(f.name)}" ${isTrash ? '' : `data-drop-folder="${escapeHtml(f.id)}"`}>
           ${isSyncing ? '<span class="item-sync-badge" title="Syncing..."><span class="item-sync-spinner"></span></span>' : ''}
           <div class="item-card-row">
             <div class="item-top" data-open-folder="${escapeHtml(f.id)}">
@@ -677,13 +727,14 @@
       `;
     });
 
-    const fileCards = state.files.map((f) => {
+    const fileCards = sortList(state.files, false).map((f) => {
       const meta = fileTypeMeta(f.mime_type, f.name);
       const isTrash = state.view === 'trash';
       const canDrag = !isTrash && !isTouchOnly;
       const isSyncing = state.syncingIds.has(f.id);
+      const stagger = Math.min(cardIdx++, 14);
       return `
-        <div class="item-card ${isSyncing ? 'is-syncing' : ''}" ${canDrag ? 'draggable="true"' : ''} data-drag-type="file" data-drag-id="${escapeHtml(f.id)}" data-drag-name="${escapeHtml(f.name)}">
+        <div class="item-card ${isSyncing ? 'is-syncing' : ''}" style="--stagger:${stagger}" ${canDrag ? 'draggable="true"' : ''} data-drag-type="file" data-drag-id="${escapeHtml(f.id)}" data-drag-name="${escapeHtml(f.name)}">
           ${isSyncing ? '<span class="item-sync-badge" title="Syncing..."><span class="item-sync-spinner"></span></span>' : ''}
           <div class="item-card-row">
             <div class="item-top" data-preview-file="${escapeHtml(f.id)}">
@@ -713,6 +764,49 @@
     fd.append('file', file);
     if (targetFolderId) fd.append('folderId', targetFolderId);
     await apiFetch('/api/files/upload', { method: 'POST', body: fd });
+  }
+
+  async function uploadFolderFileList(fileList, baseParentId = (state.view === 'all' ? state.folderId : null)) {
+    if (!state.user) {
+      redirectToLogin();
+      return;
+    }
+    const files = Array.from(fileList || []);
+    if (!files.length) return;
+
+    const folderMap = new Map();
+    const ensureFolderPath = async (parts) => {
+      let parentId = baseParentId || null;
+      let acc = '';
+      for (const part of parts) {
+        acc = acc ? `${acc}/${part}` : part;
+        if (folderMap.has(acc)) {
+          parentId = folderMap.get(acc);
+        } else {
+          const res = await apiFetch('/api/folders', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: part, parentId }),
+          });
+          parentId = res?.folder?.id || null;
+          folderMap.set(acc, parentId);
+        }
+      }
+      return parentId;
+    };
+
+    let uploaded = 0;
+    for (const file of files) {
+      const rel = file.webkitRelativePath || file.name;
+      const segments = rel.split('/').filter(Boolean);
+      const dirParts = segments.slice(0, -1);
+      const targetFolderId = dirParts.length ? await ensureFolderPath(dirParts) : (baseParentId || null);
+      showToast(`Encrypting & uploading "${file.name}"...`);
+      await uploadSingleFile(file, targetFolderId);
+      uploaded += 1;
+    }
+    showToast(`Uploaded ${folderMap.size} folder(s) & ${uploaded} file(s)`);
+    await Promise.all([loadProfile(), loadItems(true)]);
   }
 
   async function uploadFiles(fileList, targetFolderId = (state.view === 'all' ? state.folderId : null)) {
@@ -1113,6 +1207,9 @@
     };
     $('actNewFolder').onclick = () => { $('newDropdown').classList.add('hidden'); createFolder().catch((e) => showToast(e.message)); };
     $('actUploadFile').onclick = () => { $('newDropdown').classList.add('hidden'); $('fileInput').click(); };
+    if ($('actUploadFolder')) {
+      $('actUploadFolder').onclick = () => { $('newDropdown').classList.add('hidden'); $('folderInput')?.click(); };
+    }
     $('btnQuickUpload').onclick = () => $('fileInput').click();
     $('btnQuickFolder').onclick = () => createFolder().catch((e) => showToast(e.message));
 
@@ -1120,6 +1217,14 @@
       uploadFiles(e.target.files).catch((err) => showToast(err.message));
       e.target.value = '';
     };
+
+    const folderInputEl = $('folderInput');
+    if (folderInputEl) {
+      folderInputEl.onchange = (e) => {
+        uploadFolderFileList(e.target.files).catch((err) => showToast(err.message));
+        e.target.value = '';
+      };
+    }
 
     $('navList').onclick = (e) => {
       const btn = e.target.closest('.nav-item');
@@ -1785,7 +1890,85 @@
       });
     });
 
+    function openStageContextMenu(clientX, clientY) {
+      const menu = $('itemContextMenu');
+      const sorts = [
+        { key: 'name_asc', label: 'Sort: Name (A → Z)' },
+        { key: 'name_desc', label: 'Sort: Name (Z → A)' },
+        { key: 'date_desc', label: 'Sort: Newest First' },
+        { key: 'size_desc', label: 'Sort: Largest Size' },
+      ];
+
+      const sortItems = sorts
+        .map(
+          (s) => `
+          <button type="button" class="ctx-item" data-stage-sort="${s.key}">
+            <span style="width:16px;display:inline-flex;justify-content:center;font-weight:700;color:var(--accent);">${state.sortBy === s.key ? '✓' : ''}</span>
+            <span>${s.label}</span>
+          </button>`
+        )
+        .join('');
+
+      menu.innerHTML = `
+        <div class="ctx-header">${state.view === 'all' ? 'Current Folder' : 'Drive Actions'}</div>
+        <button type="button" class="ctx-item" data-stage-act="new-folder">${SVG.folder}<span>New Folder</span></button>
+        <button type="button" class="ctx-item" data-stage-act="upload-file">${SVG.upload || SVG.file}<span>Upload File</span></button>
+        <button type="button" class="ctx-item" data-stage-act="upload-folder">${SVG.folder}<span>Upload Folder</span></button>
+        <div class="ctx-divider"></div>
+        ${sortItems}
+        <div class="ctx-divider"></div>
+        <button type="button" class="ctx-item" data-stage-act="refresh">${SVG.restore}<span>Sync with Cloud</span></button>
+      `;
+
+      menu.classList.remove('hidden');
+      if (isMobileViewport()) {
+        menu.style.left = '';
+        menu.style.top = '';
+        if ($('ctxBackdrop')) $('ctxBackdrop').classList.remove('hidden');
+      } else {
+        if ($('ctxBackdrop')) $('ctxBackdrop').classList.add('hidden');
+        const mw = menu.offsetWidth || 235;
+        const mh = menu.offsetHeight || 320;
+        const maxLeft = window.innerWidth - mw - 12;
+        const maxTop = window.innerHeight - mh - 12;
+        menu.style.left = `${Math.max(12, Math.min(clientX, maxLeft))}px`;
+        menu.style.top = `${Math.max(12, Math.min(clientY, maxTop))}px`;
+      }
+
+      menu.onclick = (ev) => {
+        ev.stopPropagation();
+        const sortBtn = ev.target.closest('[data-stage-sort]');
+        if (sortBtn) {
+          state.sortBy = sortBtn.dataset.stageSort;
+          closeItemContextMenu();
+          renderItems();
+          return;
+        }
+        const actBtn = ev.target.closest('[data-stage-act]');
+        if (!actBtn) return;
+        const act = actBtn.dataset.stageAct;
+        closeItemContextMenu();
+        if (act === 'new-folder') createFolder().catch((err) => showToast(err.message));
+        else if (act === 'upload-file') $('fileInput').click();
+        else if (act === 'upload-folder') $('folderInput')?.click();
+        else if (act === 'refresh') loadItems(true).catch((err) => showToast(err.message));
+      };
+    }
+
+    const mobileFab = $('mobileFabNew');
+    if (mobileFab) {
+      mobileFab.onclick = (e) => {
+        e.stopPropagation();
+        openStageContextMenu(0, 0);
+      };
+    }
+
     const stage = $('driveStage');
+    stage.addEventListener('contextmenu', (e) => {
+      if (e.target.closest('.item-card')) return;
+      e.preventDefault();
+      openStageContextMenu(e.clientX, e.clientY);
+    });
     stage.addEventListener('dragover', (e) => {
       if (!isExternalFileDrag(e)) return;
       e.preventDefault();
@@ -1837,6 +2020,9 @@
       if (!document.hidden) syncSharedSession();
     });
     window.addEventListener('storage', () => { syncSharedSession(); });
+    if (authBroadcast) {
+      authBroadcast.onmessage = () => { syncSharedSession(); };
+    }
 
     window.addEventListener('message', (e) => {
       if (e.origin !== 'https://spac2.com' && e.origin !== 'https://sever.spac2.com') return;
@@ -1848,7 +2034,110 @@
     });
   }
 
+  async function initWebGpuAmbient() {
+    const canvas = $('webgpuAmbient');
+    if (!canvas || !navigator.gpu) return;
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    try {
+      const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'low-power' });
+      if (!adapter) return;
+      const device = await adapter.requestDevice();
+      const context = canvas.getContext('webgpu');
+      if (!context) return;
+
+      const format = navigator.gpu.getPreferredCanvasFormat();
+      const resize = () => {
+        const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+        canvas.width = Math.max(1, Math.floor(window.innerWidth * 0.5 * dpr));
+        canvas.height = Math.max(1, Math.floor(window.innerHeight * 0.5 * dpr));
+        context.configure({ device, format, alphaMode: 'premultiplied' });
+      };
+      resize();
+      window.addEventListener('resize', resize, { passive: true });
+
+      const shaderCode = `
+        struct Uniforms { time: f32, aspect: f32, _p1: f32, _p2: f32 };
+        @group(0) @binding(0) var<uniform> u: Uniforms;
+
+        struct VsOut { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32> };
+        @vertex fn vs(@builtin(vertex_index) i: u32) -> VsOut {
+          var pts = array<vec2<f32>, 3>(vec2<f32>(-1.0, -1.0), vec2<f32>(3.0, -1.0), vec2<f32>(-1.0, 3.0));
+          var out: VsOut;
+          out.pos = vec4<f32>(pts[i], 0.0, 1.0);
+          out.uv = pts[i] * 0.5 + 0.5;
+          return out;
+        }
+
+        @fragment fn fs(in: VsOut) -> @location(0) vec4<f32> {
+          let t = u.time * 0.22;
+          let p = vec2<f32>((in.uv.x - 0.5) * u.aspect, in.uv.y - 0.5);
+          let c1 = vec2<f32>(0.36 * sin(t), 0.24 * cos(t * 0.8));
+          let c2 = vec2<f32>(-0.34 * cos(t * 0.7), -0.26 * sin(t * 0.9));
+          let g1 = exp(-dot(p - c1, p - c1) * 3.2);
+          let g2 = exp(-dot(p - c2, p - c2) * 3.6);
+          let base = vec3<f32>(0.949, 0.949, 0.969);
+          let warm = vec3<f32>(0.988, 0.518, 0.141);
+          let cool = vec3<f32>(0.88, 0.91, 0.98);
+          let col = mix(base, warm, g1 * 0.11) + (cool - base) * (g2 * 0.14);
+          return vec4<f32>(col, 1.0);
+        }
+      `;
+
+      const module = device.createShaderModule({ code: shaderCode });
+      const pipeline = device.createRenderPipeline({
+        layout: 'auto',
+        vertex: { module, entryPoint: 'vs' },
+        fragment: { module, entryPoint: 'fs', targets: [{ format }] },
+        primitive: { topology: 'triangle-list' },
+      });
+
+      const uniformBuffer = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+      const bindGroup = device.createBindGroup({
+        layout: pipeline.getBindGroupLayout(0),
+        entries: [{ binding: 0, resource: { buffer: uniformBuffer } }],
+      });
+
+      canvas.classList.add('ready');
+      const start = performance.now();
+      let rafId = 0;
+
+      const frame = (now) => {
+        if (document.hidden) {
+          rafId = 0;
+          return;
+        }
+        const t = (now - start) * 0.001;
+        const aspect = canvas.width / Math.max(1, canvas.height);
+        device.queue.writeBuffer(uniformBuffer, 0, new Float32Array([t, aspect, 0, 0]));
+        const encoder = device.createCommandEncoder();
+        const pass = encoder.beginRenderPass({
+          colorAttachments: [{
+            view: context.getCurrentTexture().createView(),
+            loadOp: 'clear',
+            storeOp: 'store',
+            clearValue: { r: 0.949, g: 0.949, b: 0.969, a: 1 },
+          }],
+        });
+        pass.setPipeline(pipeline);
+        pass.setBindGroup(0, bindGroup);
+        pass.draw(3);
+        pass.end();
+        device.queue.submit([encoder.finish()]);
+        rafId = requestAnimationFrame(frame);
+      };
+
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && !rafId) rafId = requestAnimationFrame(frame);
+      });
+      rafId = requestAnimationFrame(frame);
+    } catch {
+      // Graceful CSS fallback
+    }
+  }
+
   async function init() {
+    initWebGpuAmbient();
     consumeUrlAuthToken();
     const shareToken = new URLSearchParams(location.search).get('share');
     if (shareToken) {

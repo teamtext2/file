@@ -165,14 +165,18 @@ function extractToken(request, url) {
     return auth.slice(7).trim();
   }
   const cookieHeader = request.headers.get("Cookie") || "";
+  const allowedCookies = new Set(["auth_token", "spac2_jwt", "spac2_token", "text2_jwt", "spac2os_token", "token", "jwt"]);
   for (const part of cookieHeader.split(";")) {
     const idx = part.indexOf("=");
     if (idx === -1) continue;
-    if (part.slice(0, idx).trim() === "auth_token") {
+    const k = part.slice(0, idx).trim();
+    if (allowedCookies.has(k)) {
       try {
-        return decodeURIComponent(part.slice(idx + 1).trim());
+        const val = decodeURIComponent(part.slice(idx + 1).trim());
+        if (val) return val;
       } catch {
-        return part.slice(idx + 1).trim();
+        const val = part.slice(idx + 1).trim();
+        if (val) return val;
       }
     }
   }
@@ -221,6 +225,7 @@ function normalizeAvatarUrl(raw, authServer) {
   const val = String(raw || "").trim();
   if (!val) return "";
   if (/^https?:\/\//i.test(val)) return val;
+  if (/^data:image\/(png|jpe?g|webp|gif);base64,[a-z0-9+/=]+$/i.test(val)) return val;
   if (val.startsWith("//")) return `https:${val}`;
   if (val.startsWith("/") && !val.startsWith("//")) return `${authServer}${val}`;
   return "";
@@ -268,15 +273,17 @@ async function fetchAuthServerProfile(env, token) {
     });
     if (!res.ok) return null;
     const data = await res.json();
-    const u = data?.user || data;
+    const u = data?.user || data?.data || data;
     const uid = Number(u?.user_id || u?.id || 0);
     if (!uid) return null;
+    const rawAvatar =
+      u.avatar || u.avatar_url || u.avatarUrl || u.picture || u.photo_url || u.image || u.profile_image || u.icon || "";
     return {
       user_id: uid,
       username: u.username || "",
       email: u.email || "",
-      avatar: normalizeAvatarUrl(u.avatar || u.avatar_url || u.picture || "", authServer),
-      name: u.name || "",
+      avatar: normalizeAvatarUrl(rawAvatar, authServer),
+      name: u.name || u.display_name || u.full_name || "",
     };
   } catch {
     return null;
