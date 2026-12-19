@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS file_folders (
   updated_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 CREATE INDEX IF NOT EXISTS idx_file_folders_user_parent ON file_folders(user_id, parent_id, is_trashed);
+CREATE INDEX IF NOT EXISTS idx_file_folders_user_trashed_updated ON file_folders(user_id, is_trashed, updated_at DESC);
 
 CREATE TABLE IF NOT EXISTS file_items (
   id TEXT PRIMARY KEY,
@@ -40,6 +41,7 @@ CREATE TABLE IF NOT EXISTS file_items (
 );
 CREATE INDEX IF NOT EXISTS idx_file_items_user_folder ON file_items(user_id, folder_id, is_trashed);
 CREATE INDEX IF NOT EXISTS idx_file_items_user_starred ON file_items(user_id, is_starred, is_trashed);
+CREATE INDEX IF NOT EXISTS idx_file_items_user_trashed_updated ON file_items(user_id, is_trashed, updated_at DESC);
 
 CREATE TABLE IF NOT EXISTS file_shares (
   token TEXT PRIMARY KEY,
@@ -51,6 +53,8 @@ CREATE TABLE IF NOT EXISTS file_shares (
 );
 CREATE INDEX IF NOT EXISTS idx_file_shares_expires ON file_shares(expires_at);
 CREATE INDEX IF NOT EXISTS idx_file_shares_user ON file_shares(user_id);
+CREATE INDEX IF NOT EXISTS idx_file_shares_user_target ON file_shares(user_id, target_type, target_id);
+CREATE INDEX IF NOT EXISTS idx_file_shares_user_expires ON file_shares(user_id, expires_at);
 
 CREATE TABLE IF NOT EXISTS file_notifications (
   id TEXT PRIMARY KEY,

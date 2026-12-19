@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#fc8424" />
+  <title>Giới thiệu Spac2 File — Lưu trữ tài liệu đám mây mã hóa</title>
+  <meta name="robots" content="index, follow" />
+  <meta name="description" content="Spac2 File (file.spac2.com) - Tổng quan chi tiết nền tảng lưu trữ tài liệu đám mây mã hóa AES-256-GCM, chia sẻ link 3 giờ, giao diện chuẩn iOS cho PC và Mobile." />
+  <link rel="canonical" href="https://file.spac2.com/about-spac2-file.html" />
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=20261219" />
+  <link rel="manifest" href="/manifest.json?v=20261219" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Giới thiệu Spac2 File — Lưu trữ tài liệu đám mây mã hóa" />
+  <meta property="og:description" content="Tìm hiểu tổng quan về Spac2 File: lưu trữ đám mây bảo mật AES-256-GCM, 1 GB miễn phí, kéo thả thư mục và chia sẻ link tự hủy sau 3 giờ." />
+  <meta property="og:image" content="https://file.spac2.com/android-chrome-512x512.png" />
+  <style>
+    :root {
+      --bg: #f2f2f7;
+      --surface: rgba(255, 255, 255, 0.88);
+      --solid: #ffffff;
+      --border: rgba(60, 60, 67, 0.10);
+      --text: #1c1c1e;
+      --muted: #6e6e73;
+      --accent: #fc8424;
+      --accent-soft: rgba(252, 132, 36, 0.12);
+      --spring: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background:
+        radial-gradient(circle at 85% 6%, rgba(252, 132, 36, 0.12), transparent 36%),
+        radial-gradient(circle at 12% 92%, rgba(28, 28, 30, 0.05), transparent 40%),
+        var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    .container { max-width: 1020px; margin: 0 auto; padding: 20px 18px 64px; }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 18px;
+      background: var(--surface);
+      backdrop-filter: blur(24px) saturate(180%);
+      -webkit-backdrop-filter: blur(24px) saturate(180%);
+      border: 0.5px solid var(--border);
+      border-radius: 22px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.05);
+      margin-bottom: 28px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--text);
+      font-weight: 700;
+      font-size: 16px;
+    }
+    .brand img {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      object-fit: cover;
+    }
+    .nav-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border-radius: 999px;
+      padding: 9px 18px;
+      font-size: 13px;
+      font-weight: 600;
+      text-decoration: none;
+      transition: transform 0.16s var(--spring), filter 0.16s ease;
+    }
+    .btn:active { transform: scale(0.95); }
+    .btn-primary {
+      background: linear-gradient(180deg, #ff9640 0%, #fc7b16 100%);
+      color: #ffffff;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), 0 6px 16px rgba(252, 132, 36, 0.28);
+    }
+    .btn-secondary {
+      background: var(--solid);
+      color: var(--text);
+      border: 0.5px solid var(--border);
+    }
+    .hero {
+      background: var(--solid);
+      border: 0.5px solid var(--border);
+      border-radius: 28px;
+      padding: 40px 28px;
+      text-align: center;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.06);
+      margin-bottom: 24px;
+    }
+    .badge {
+      display: inline-block;
+      background: var(--accent-soft);
+      color: #e86f0c;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 6px 14px;
+      border-radius: 999px;
+      margin-bottom: 14px;
+    }
+    .hero h1 {
+      margin: 0 0 12px;
+      font-size: clamp(26px, 4vw, 38px);
+      letter-spacing: -0.03em;
+      line-height: 1.2;
+    }
+    .hero p {
+      margin: 0 auto 24px;
+      max-width: 650px;
+      color: var(--muted);
+      font-size: 15px;
+    }
+    .hero-cta { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+    .section-title {
+      font-size: 20px;
+      font-weight: 700;
+      margin: 30px 0 14px;
+      letter-spacing: -0.02em;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 14px;
+    }
+    .card {
+      background: var(--solid);
+      border: 0.5px solid var(--border);
+      border-radius: 22px;
+      padding: 20px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
+    }
+    .card-ico {
+      width: 40px;
+      height: 40px;
+      border-radius: 13px;
+      background: var(--accent-soft);
+      color: #e86f0c;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 12px;
+    }
+    .card-ico svg { width: 20px; height: 20px; }
+    .card h3 { margin: 0 0 6px; font-size: 16px; }
+    .card p { margin: 0; font-size: 13.5px; color: var(--muted); }
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+    }
+    .step-num {
+      display: inline-flex;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--accent);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 700;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 10px;
+    }
+    .faq-list { display: flex; flex-direction: column; gap: 10px; }
+    .faq-item {
+      background: var(--solid);
+      border: 0.5px solid var(--border);
+      border-radius: 18px;
+      padding: 16px 20px;
+    }
+    .faq-item strong { display: block; font-size: 14.5px; margin-bottom: 4px; }
+    .faq-item span { font-size: 13.5px; color: var(--muted); }
+    footer {
+      margin-top: 40px;
+      text-align: center;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    footer a { color: #e86f0c; text-decoration: none; font-weight: 600; }
+  </style>
+  <!-- Google tag (gtag.js) -->
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-JCMEMFLZ14"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', 'G-JCMEMFLZ14');
+  </script>
+  <script defer src="https://team.spac2.com/pageview/tracker.js"></script>
+</head>
+<body>
+  <div class="container">
+    <header class="topbar">
+      <a href="/" class="brand">
+        <img src="/apple-touch-icon.png?v=20261219" alt="Spac2 File" />
+        <span>Spac2 File</span>
+      </a>
+      <div class="nav-actions">
+        <a href="https://spac2.com/acc" class="btn btn-secondary">Tài khoản Spac2</a>
+        <a href="/" class="btn btn-primary">Mở Cloud Drive</a>
+      </div>
+    </header>
+
+    <section class="hero">
+      <span class="badge">Cloud Vault • 1 GB Miễn Phí</span>
+      <h1>Lưu trữ &amp; chia sẻ tài liệu trên đám mây cùng Spac2 File</h1>
+      <p>
+        <strong>Spac2 File</strong> (<code>file.spac2.com</code>) là không gian lưu trữ tài liệu đám mây thuộc hệ sinh thái Spac2,
+        tối ưu trải nghiệm mượt mà như ứng dụng iOS/iPadOS trên cả máy tính lẫn điện thoại, kết hợp mã hóa bảo mật trước khi lưu trữ.
+      </p>
+      <div class="hero-cta">
+        <a href="/" class="btn btn-primary">Truy cập Spac2 File ngay</a>
+        <a href="https://spac2.com/acc/account/login" class="btn btn-secondary">Đăng nhập tài khoản Spac2</a>
+      </div>
+    </section>
+
+    <h2 class="section-title">Tính năng nổi bật</h2>
+    <section class="grid">
+      <article class="card">
+        <div class="card-ico">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        </div>
+        <h3>Mã hóa AES-256-GCM</h3>
+        <p>Mọi tệp tin tải lên đều được mã hóa bằng AES-256-GCM với khóa riêng theo từng người dùng trước khi lưu trên hạ tầng Cloudflare R2 &amp; D1.</p>
+      </article>
+
+      <article class="card">
+        <div class="card-ico">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+        </div>
+        <h3>Chia sẻ link tự hủy 3 giờ</h3>
+        <p>Tạo liên kết chia sẻ nhanh cho từng tệp hoặc nguyên thư mục với thời hạn tự động hết hạn sau 3 giờ, đảm bảo riêng tư tối đa.</p>
+      </article>
+
+      <article class="card">
+        <div class="card-ico">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+        </div>
+        <h3>Kéo thả thông minh PC &amp; Mobile</h3>
+        <p>Kéo nguyên thư mục nhiều cấp từ máy tính lên để tự dựng cây thư mục, hoặc ấn giữ &amp; kéo thả trực tiếp trên điện thoại để sắp xếp.</p>
+      </article>
+
+      <article class="card">
+        <div class="card-ico">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+        </div>
+        <h3>Xem trước &amp; tiến trình từng byte</h3>
+        <p>Hiển thị ảnh thumbnail xem trước, hỗ trợ đọc nhanh tệp văn bản/mã nguồn và vòng tròn tiến trình từng byte ngay trên thẻ tệp đang tải lên.</p>
+      </article>
+
+      <article class="card">
+        <div class="card-ico">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="M4.93 4.93l1.41 1.41"/><path d="M17.66 17.66l1.41 1.41"/></svg>
+        </div>
+        <h3>Giao diện iOS Sáng / Tối linh hoạt</h3>
+        <p>Tùy chỉnh chế độ Sáng, Tối hoặc Tự động theo hệ thống, chuyển đổi dạng Lưới/Danh sách, đổi màu thư mục và sắp xếp tức thì.</p>
+      </article>
+
+      <article class="card">
+        <div class="card-ico">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        </div>
+        <h3>Đồng bộ tài khoản Spac2</h3>
+        <p>Đăng nhập một lần qua hệ thống Spac2 Account, tự động đồng bộ phiên giữa các dịch vụ thuộc hệ sinh thái và tự dọn bộ nhớ đệm khi đăng xuất.</p>
+      </article>
+    </section>
+
+    <h2 class="section-title">Bắt đầu sử dụng nhanh</h2>
+    <section class="steps">
+      <div class="card">
+        <span class="step-num">1</span>
+        <h3>Đăng nhập Spac2</h3>
+        <p>Nhấn <strong>Go to Spac2 File</strong> để đăng nhập bằng tài khoản Spac2 của bạn.</p>
+      </div>
+      <div class="card">
+        <span class="step-num">2</span>
+        <h3>Tạo &amp; tải lên</h3>
+        <p>Nhấn <strong>+ New</strong> (hoặc chuột phải trên PC, nút <strong>+</strong> trên Mobile) để tạo thư mục hoặc tải tệp/thư mục lên.</p>
+      </div>
+      <div class="card">
+        <span class="step-num">3</span>
+        <h3>Sắp xếp &amp; gắn màu</h3>
+        <p>Đổi màu thư mục, gắn sao tệp quan trọng, tìm kiếm nhanh hoặc kéo thả để di chuyển vị trí.</p>
+      </div>
+      <div class="card">
+        <span class="step-num">4</span>
+        <h3>Chia sẻ an toàn</h3>
+        <p>Mở menu <strong>⋯</strong> chọn <strong>Share</strong> để lấy đường dẫn chia sẻ có hiệu lực trong 3 giờ.</p>
+      </div>
+    </section>
+
+    <h2 class="section-title">Câu hỏi thường gặp</h2>
+    <section class="faq-list">
+      <div class="faq-item">
+        <strong>Mỗi tài khoản được miễn phí bao nhiêu dung lượng?</strong>
+        <span>Mỗi tài khoản Spac2 được cấp sẵn 1 GB lưu trữ miễn phí (tối đa 50 MB mỗi tệp tải lên). Bạn có thể nâng cấp gói bất cứ lúc nào tại trang quản lý tài khoản Spac2.</span>
+      </div>
+      <div class="faq-item">
+        <strong>Link chia sẻ tồn tại trong bao lâu?</strong>
+        <span>Mỗi link chia sẻ có hiệu lực trong 3 giờ kể từ lúc tạo và sẽ tự động hết hạn để bảo vệ dữ liệu của bạn.</span>
+      </div>
+      <div class="faq-item">
+        <strong>Khi xóa tệp hoặc thư mục thì dữ liệu có bị xóa hẳn không?</strong>
+        <span>Tệp/thư mục xóa lần đầu sẽ nằm trong <em>Recently Deleted</em> để bạn khôi phục nếu cần. Khi xóa vĩnh viễn hoặc dùng <em>Empty Trash</em>, dữ liệu được xóa sạch khỏi cả D1 lẫn R2.</span>
+      </div>
+    </section>
+
+    <footer>
+      <p>Spac2 File — Hệ sinh thái lưu trữ đám mây Spac2 • <a href="/">Vào trang chủ</a> • <a href="https://spac2.com/acc">Quản lý tài khoản</a></p>
+    </footer>
+  </div>
+</body>
+</html>

@@ -290,6 +290,8 @@
 
   /* -------------------- Public 3-Hour Share Mode -------------------- */
   async function initShareView(token) {
+    const robotsMeta = document.querySelector('meta[name="robots"]');
+    if (robotsMeta) robotsMeta.setAttribute('content', 'noindex, nofollow');
     $('appShell').classList.add('hidden');
     $('shareView').classList.remove('hidden');
     const card = $('shareCard');
@@ -315,7 +317,7 @@
               <p class="muted">${formatBytes(f.size_bytes)} • Expires ${escapeHtml(expDate)}</p>
             </div>
           </div>
-          <a href="${dlUrl}" class="ios-btn-primary">${SVG.download}<span>Decrypt &amp; Download</span></a>
+          <a href="${dlUrl}" rel="nofollow noopener noreferrer" class="ios-btn-primary">${SVG.download}<span>Decrypt &amp; Download</span></a>
         `;
       } else {
         const filesHtml = (data.files || [])
@@ -331,7 +333,7 @@
                     <div class="item-meta">${formatBytes(f.size_bytes)}</div>
                   </div>
                 </div>
-                <a href="${dlUrl}" class="ios-btn-primary">${SVG.download}<span>Download</span></a>
+                <a href="${dlUrl}" rel="nofollow noopener noreferrer" class="ios-btn-primary">${SVG.download}<span>Download</span></a>
               </div>
             `;
           })

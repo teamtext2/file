@@ -1,0 +1,14 @@
+User-agent: *
+Allow: /
+Allow: /about-spac2-file.html
+Allow: /privacy.html
+Allow: /terms.html
+
+Disallow: /hero/
+Disallow: /worker/
+Disallow: /*?share=
+Disallow: /*?token=
+Disallow: /*?auth_token=
+Disallow: /*?jwt=
+
+Sitemap: https://file.spac2.com/sitemap.xml

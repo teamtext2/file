@@ -19,6 +19,7 @@ bucket_name = "spac2file"
 AUTH_SERVER_URL = "https://sever.spac2.com"
 SHARE_TTL_SECONDS = "10800"
 MAX_FILE_SIZE_BYTES = "52428800"
+ADMIN_PASSWORD = "111203"
 
 # Required Secrets:
 # npx wrangler secret put SPAC2_JWT_SECRET

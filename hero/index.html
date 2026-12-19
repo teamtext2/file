@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en" translate="no" class="notranslate">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="google" content="notranslate" />
+  <title>Spac2 File — Admin</title>
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <style>
+    :root {
+      --bg: #f2f2f7;
+      --surface: #ffffff;
+      --border: rgba(60, 60, 67, 0.12);
+      --text: #1c1c1e;
+      --muted: #6e6e73;
+      --accent: #fc8424;
+      --danger: #ff3b30;
+      --ok: #34c759;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+    }
+    .hidden { display: none !important; }
+    .login-wrap {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .card {
+      background: var(--surface);
+      border: 0.5px solid var(--border);
+      border-radius: 22px;
+      padding: 24px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.06);
+    }
+    .login-card { width: 100%; max-width: 360px; text-align: center; }
+    .login-card h1 { margin: 0 0 6px; font-size: 20px; }
+    .login-card p { margin: 0 0 18px; font-size: 13px; color: var(--muted); }
+    input[type="password"] {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 14px;
+      border: 0.5px solid var(--border);
+      background: var(--bg);
+      font-size: 15px;
+      outline: none;
+      margin-bottom: 12px;
+    }
+    input[type="password"]:focus { border-color: var(--accent); background: #fff; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border: none;
+      border-radius: 999px;
+      padding: 10px 18px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.14s ease, opacity 0.14s ease;
+    }
+    .btn:active { transform: scale(0.95); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary {
+      background: linear-gradient(180deg, #ff9640 0%, #fc7b16 100%);
+      color: #fff;
+      width: 100%;
+      padding: 12px;
+    }
+    .btn-secondary {
+      background: #fff;
+      color: var(--text);
+      border: 0.5px solid var(--border);
+    }
+    .btn-danger {
+      background: rgba(255, 59, 48, 0.12);
+      color: var(--danger);
+      padding: 6px 12px;
+      font-size: 12px;
+    }
+    .err { color: var(--danger); font-size: 13px; margin-top: 10px; }
+    .admin-shell { max-width: 1060px; margin: 0 auto; padding: 20px 16px 48px; }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .topbar h1 { margin: 0; font-size: 22px; }
+    .topbar-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .stat-card { padding: 16px 18px; border-radius: 18px; }
+    .stat-label { font-size: 12px; color: var(--muted); font-weight: 600; }
+    .stat-val { font-size: 22px; font-weight: 700; margin-top: 6px; }
+    .section-card { margin-bottom: 18px; padding: 18px; overflow-x: auto; }
+    .section-card h2 { margin: 0 0 12px; font-size: 16px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 0.5px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; font-size: 12px; }
+    tr:last-child td { border-bottom: none; }
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(28, 28, 30, 0.92);
+      color: #fff;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 13px;
+      z-index: 100;
+    }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.38);
+      backdrop-filter: blur(8px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 90;
+    }
+    .modal-card { width: 100%; max-width: 360px; }
+    .modal-card h3 { margin: 0 0 8px; font-size: 16px; }
+    .modal-card p { margin: 0 0 16px; font-size: 13px; color: var(--muted); }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+  </style>
+</head>
+<body>
+  <!-- Login Screen (0 API calls until user submits) -->
+  <div id="loginView" class="login-wrap">
+    <form id="loginForm" class="card login-card">
+      <h1>Spac2 File Admin</h1>
+      <p>Enter admin password to manage R2 &amp; D1</p>
+      <input type="password" id="adminPass" placeholder="Password" required autocomplete="current-password" />
+      <button type="submit" id="btnLogin" class="btn btn-primary">Sign In</button>
+      <div id="loginErr" class="err hidden"></div>
+    </form>
+  </div>
+
+  <!-- Admin Dashboard -->
+  <div id="adminView" class="admin-shell hidden">
+    <header class="topbar">
+      <h1>Spac2 File Admin</h1>
+      <div class="topbar-actions">
+        <button type="button" id="btnRefresh" class="btn btn-secondary">Refresh</button>
+        <button type="button" id="btnCleanupShares" class="btn btn-secondary">Clean Expired Shares</button>
+        <button type="button" id="btnLogout" class="btn btn-danger" style="padding:10px 16px;font-size:13px;">Sign Out</button>
+      </div>
+    </header>
+
+    <section class="stats-grid" id="statsGrid"></section>
+
+    <section class="card section-card">
+      <h2>Users Storage (Top 50)</h2>
+      <table>
+        <thead>
+          <tr><th>User ID</th><th>Files</th><th>Used</th><th>Last Active</th><th>Action</th></tr>
+        </thead>
+        <tbody id="usersBody"></tbody>
+      </table>
+    </section>
+
+    <section class="card section-card">
+      <h2>Recent Files (Latest 30)</h2>
+      <table>
+        <thead>
+          <tr><th>Name</th><th>User</th><th>Size</th><th>Status</th><th>Action</th></tr>
+        </thead>
+        <tbody id="filesBody"></tbody>
+      </table>
+    </section>
+  </div>
+
+  <div id="confirmModal" class="modal-backdrop hidden">
+    <div class="card modal-card">
+      <h3 id="confirmTitle">Confirm</h3>
+      <p id="confirmMsg"></p>
+      <div class="modal-actions">
+        <button type="button" id="confirmCancel" class="btn btn-secondary">Cancel</button>
+        <button type="button" id="confirmOk" class="btn btn-danger" style="padding:10px 16px;font-size:13px;">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script>
+    (function () {
+      'use strict';
+      const API_BASE = 'https://spac2file.text2os.com';
+      const TOKEN_KEY = 'spac2_admin_token';
+      const $ = (id) => document.getElementById(id);
+
+      let refreshCooldownUntil = 0;
+
+      function esc(s) {
+        return String(s || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function fmtBytes(b) {
+        const n = Number(b || 0);
+        if (n < 1024) return `${n} B`;
+        if (n < 1048576) return `${(n / 1024).toFixed(1)} KB`;
+        if (n < 1073741824) return `${(n / 1048576).toFixed(2)} MB`;
+        return `${(n / 1073741824).toFixed(2)} GB`;
+      }
+
+      function toast(msg) {
+        const el = $('toast');
+        el.textContent = msg;
+        el.classList.remove('hidden');
+        clearTimeout(el._t);
+        el._t = setTimeout(() => el.classList.add('hidden'), 3000);
+      }
+
+      function confirmBox(title, msg) {
+        return new Promise((resolve) => {
+          $('confirmTitle').textContent = title;
+          $('confirmMsg').textContent = msg;
+          $('confirmModal').classList.remove('hidden');
+          const done = (v) => {
+            $('confirmModal').classList.add('hidden');
+            resolve(v);
+          };
+          $('confirmCancel').onclick = () => done(false);
+          $('confirmOk').onclick = () => done(true);
+        });
+      }
+
+      async function adminFetch(path, opts = {}) {
+        const token = sessionStorage.getItem(TOKEN_KEY) || '';
+        const headers = new Headers(opts.headers || {});
+        if (token) headers.set('Authorization', `Bearer ${token}`);
+        const res = await fetch(`${API_BASE}${path}`, { ...opts, headers });
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 401) {
+          sessionStorage.removeItem(TOKEN_KEY);
+          $('adminView').classList.add('hidden');
+          $('loginView').classList.remove('hidden');
+        }
+        if (!res.ok || data.ok === false) throw new Error(data.error || `HTTP ${res.status}`);
+        return data;
+      }
+
+      function renderOverview(data) {
+        const s = data.stats || {};
+        $('statsGrid').innerHTML = [
+          { label: 'Active Users', val: s.userCount || 0 },
+          { label: 'Total Files', val: s.fileCount || 0 },
+          { label: 'Total Folders', val: s.folderCount || 0 },
+          { label: 'Storage Used', val: fmtBytes(s.totalBytes) },
+          { label: 'Active 3h Shares', val: s.activeShares || 0 },
+        ]
+          .map((c) => `<div class="card stat-card"><div class="stat-label">${c.label}</div><div class="stat-val">${c.val}</div></div>`)
+          .join('');
+
+        const users = data.users || [];
+        $('usersBody').innerHTML = users.length
+          ? users
+              .map(
+                (u) => `
+              <tr>
+                <td>#${esc(u.user_id)}</td>
+                <td>${Number(u.fileCount || 0)}</td>
+                <td>${fmtBytes(u.usedBytes)}</td>
+                <td>${u.lastActive ? esc(new Date(u.lastActive).toLocaleString()) : '-'}</td>
+                <td><button type="button" class="btn btn-danger" data-purge-user="${esc(u.user_id)}">Purge All</button></td>
+              </tr>`
+              )
+              .join('')
+          : '<tr><td colspan="5" style="color:var(--muted);">No users yet</td></tr>';
+
+        const files = data.recentFiles || [];
+        $('filesBody').innerHTML = files.length
+          ? files
+              .map(
+                (f) => `
+              <tr>
+                <td>${esc(f.name)}</td>
+                <td>#${esc(f.user_id)}</td>
+                <td>${fmtBytes(f.size_bytes)}</td>
+                <td>${f.is_trashed ? 'Trashed' : 'Active'}</td>
+                <td><button type="button" class="btn btn-danger" data-del-file="${esc(f.id)}" data-del-name="${esc(f.name)}">Delete</button></td>
+              </tr>`
+              )
+              .join('')
+          : '<tr><td colspan="5" style="color:var(--muted);">No files yet</td></tr>';
+      }
+
+      async function loadOverview() {
+        const now = Date.now();
+        if (now < refreshCooldownUntil) {
+          toast('Please wait a moment before refreshing');
+          return;
+        }
+        refreshCooldownUntil = now + 3000;
+        $('btnRefresh').disabled = true;
+        try {
+          const data = await adminFetch('/api/admin/overview');
+          renderOverview(data);
+        } catch (err) {
+          toast(err.message);
+        } finally {
+          setTimeout(() => { $('btnRefresh').disabled = false; }, 3000);
+        }
+      }
+
+      $('loginForm').onsubmit = async (e) => {
+        e.preventDefault();
+        $('loginErr').classList.add('hidden');
+        $('btnLogin').disabled = true;
+        try {
+          const res = await fetch(`${API_BASE}/api/admin/login`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ password: $('adminPass').value }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.token) throw new Error(data.error || 'Login failed');
+          sessionStorage.setItem(TOKEN_KEY, data.token);
+          $('adminPass').value = '';
+          $('loginView').classList.add('hidden');
+          $('adminView').classList.remove('hidden');
+          await loadOverview();
+        } catch (err) {
+          $('loginErr').textContent = err.message;
+          $('loginErr').classList.remove('hidden');
+        } finally {
+          $('btnLogin').disabled = false;
+        }
+      };
+
+      $('btnRefresh').onclick = () => loadOverview();
+
+      $('btnCleanupShares').onclick = async () => {
+        try {
+          const res = await adminFetch('/api/admin/cleanup-shares', { method: 'POST' });
+          toast(`Removed ${res.deleted || 0} expired share(s)`);
+          refreshCooldownUntil = 0;
+          await loadOverview();
+        } catch (err) {
+          toast(err.message);
+        }
+      };
+
+      $('btnLogout').onclick = () => {
+        sessionStorage.removeItem(TOKEN_KEY);
+        $('adminView').classList.add('hidden');
+        $('loginView').classList.remove('hidden');
+      };
+
+      $('usersBody').onclick = async (e) => {
+        const btn = e.target.closest('[data-purge-user]');
+        if (!btn) return;
+        const uid = btn.dataset.purgeUser;
+        if (!(await confirmBox('Purge User', `Delete ALL files and folders for User #${uid} from D1 & R2?`))) return;
+        try {
+          await adminFetch(`/api/admin/users/${encodeURIComponent(uid)}`, { method: 'DELETE' });
+          toast(`Purged User #${uid}`);
+          refreshCooldownUntil = 0;
+          await loadOverview();
+        } catch (err) {
+          toast(err.message);
+        }
+      };
+
+      $('filesBody').onclick = async (e) => {
+        const btn = e.target.closest('[data-del-file]');
+        if (!btn) return;
+        const id = btn.dataset.delFile;
+        const name = btn.dataset.delName;
+        if (!(await confirmBox('Delete File', `Permanently delete "${name}" from D1 & R2?`))) return;
+        try {
+          await adminFetch(`/api/admin/files/${encodeURIComponent(id)}`, { method: 'DELETE' });
+          toast('File deleted');
+          refreshCooldownUntil = 0;
+          await loadOverview();
+        } catch (err) {
+          toast(err.message);
+        }
+      };
+
+      // Only load overview if admin already has a valid token in sessionStorage
+      if (sessionStorage.getItem(TOKEN_KEY)) {
+        $('loginView').classList.add('hidden');
+        $('adminView').classList.remove('hidden');
+        loadOverview();
+      }
+    })();
+  </script>
+</body>
+</html>

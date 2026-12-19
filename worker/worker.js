@@ -37,6 +37,7 @@ async function ensureSchema(env) {
         updated_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
       )`),
       env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_file_folders_user_parent ON file_folders(user_id, parent_id, is_trashed)`),
+      env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_file_folders_user_trashed_updated ON file_folders(user_id, is_trashed, updated_at DESC)`),
       env.DB.prepare(`CREATE TABLE IF NOT EXISTS file_items (
         id TEXT PRIMARY KEY,
         user_id INTEGER NOT NULL,
@@ -57,6 +58,7 @@ async function ensureSchema(env) {
       )`),
       env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_file_items_user_folder ON file_items(user_id, folder_id, is_trashed)`),
       env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_file_items_user_starred ON file_items(user_id, is_starred, is_trashed)`),
+      env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_file_items_user_trashed_updated ON file_items(user_id, is_trashed, updated_at DESC)`),
       env.DB.prepare(`CREATE TABLE IF NOT EXISTS file_shares (
         token TEXT PRIMARY KEY,
         user_id INTEGER NOT NULL,
@@ -67,6 +69,8 @@ async function ensureSchema(env) {
       )`),
       env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_file_shares_expires ON file_shares(expires_at)`),
       env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_file_shares_user ON file_shares(user_id)`),
+      env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_file_shares_user_target ON file_shares(user_id, target_type, target_id)`),
+      env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_file_shares_user_expires ON file_shares(user_id, expires_at)`),
       env.DB.prepare(`CREATE TABLE IF NOT EXISTS file_notifications (
         id TEXT PRIMARY KEY,
         user_id INTEGER NOT NULL,
@@ -261,6 +265,7 @@ function safeDownloadResponse(request, plain, fileRow, allowInline = false) {
   headers.set("Content-Type", contentType);
   headers.set("Content-Disposition", `${disp}; filename*=UTF-8''${encodeURIComponent(fileRow.name || "file")}`);
   headers.set("Content-Security-Policy", "default-src 'none'; sandbox");
+  headers.set("X-Robots-Tag", "noindex, nofollow");
   headers.set("Cache-Control", "private, no-store");
   return new Response(plain, { status: 200, headers });
 }
@@ -520,6 +525,78 @@ async function deleteFolderRecursive(env, userId, folderId) {
     .run();
 }
 
+/* -------------------- Anti-DDoS Rate Limiter & Admin Auth -------------------- */
+const rateLimitMap = new Map();
+
+function checkRateLimit(request, bucket, maxReq, windowMs) {
+  const ip =
+    request.headers.get("CF-Connecting-IP") ||
+    request.headers.get("X-Forwarded-For")?.split(",")[0]?.trim() ||
+    "unknown";
+  const now = Date.now();
+  const key = `${bucket}:${ip}`;
+  let entry = rateLimitMap.get(key);
+  if (!entry || now > entry.resetAt) {
+    entry = { count: 1, resetAt: now + windowMs };
+    rateLimitMap.set(key, entry);
+    if (rateLimitMap.size > 2000) {
+      for (const [k, v] of rateLimitMap.entries()) {
+        if (now > v.resetAt) rateLimitMap.delete(k);
+      }
+    }
+    return { allowed: true, retryAfter: 0 };
+  }
+  entry.count += 1;
+  if (entry.count > maxReq) {
+    return { allowed: false, retryAfter: Math.max(1, Math.ceil((entry.resetAt - now) / 1000)) };
+  }
+  return { allowed: true, retryAfter: 0 };
+}
+
+function getAdminSigningKey(env) {
+  return env.ADMIN_SECRET || env.SPAC2_JWT_SECRET || env.FILE_MASTER_SECRET || env.ADMIN_PASSWORD || "111203";
+}
+
+async function signAdminToken(env) {
+  const header = toB64Url(enc.encode(JSON.stringify({ alg: "HS256", typ: "JWT" })));
+  const now = Math.floor(Date.now() / 1000);
+  const payload = toB64Url(enc.encode(JSON.stringify({ role: "admin", iat: now, exp: now + 14400 })));
+  const key = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(getAdminSigningKey(env)),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const sig = await crypto.subtle.sign("HMAC", key, enc.encode(`${header}.${payload}`));
+  return `${header}.${payload}.${toB64Url(sig)}`;
+}
+
+async function verifyAdminToken(request, env) {
+  const auth = request.headers.get("Authorization") || "";
+  if (!auth.toLowerCase().startsWith("bearer ")) return false;
+  const token = auth.slice(7).trim();
+  const parts = token.split(".");
+  if (parts.length !== 3) return false;
+  try {
+    const [hB64, pB64, sB64] = parts;
+    const key = await crypto.subtle.importKey(
+      "raw",
+      enc.encode(getAdminSigningKey(env)),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign"]
+    );
+    const sig = await crypto.subtle.sign("HMAC", key, enc.encode(`${hB64}.${pB64}`));
+    if (!timingSafeEqualStr(toB64Url(sig), sB64)) return false;
+    const payload = JSON.parse(dec.decode(fromB64Url(pB64)));
+    const now = Math.floor(Date.now() / 1000);
+    return payload.role === "admin" && (!payload.exp || now <= payload.exp);
+  } catch {
+    return false;
+  }
+}
+
 /* -------------------- Main Router -------------------- */
 export default {
   async fetch(request, env) {
@@ -542,6 +619,108 @@ export default {
       }
 
       await ensureSchema(env);
+
+      // ---- Admin Management Routes (Anti-DDoS Rate-Limited) ----
+      if (path === "/api/admin/login" && method === "POST") {
+        const rl = checkRateLimit(request, "admin_login", 5, 60_000);
+        if (!rl.allowed) {
+          return jsonRes(
+            request,
+            { ok: false, error: `Too many login attempts. Try again in ${rl.retryAfter}s.` },
+            429,
+            { "Retry-After": rl.retryAfter }
+          );
+        }
+        const body = await request.json().catch(() => ({}));
+        const expected = String(env.ADMIN_PASSWORD || "111203");
+        const provided = String(body.password || "");
+        if (!provided || !timingSafeEqualStr(provided, expected)) {
+          return errRes(request, 401, "Invalid admin password");
+        }
+        const token = await signAdminToken(env);
+        return jsonRes(request, { ok: true, token, expiresIn: 14400 });
+      }
+
+      if (path.startsWith("/api/admin/")) {
+        const rl = checkRateLimit(request, "admin_api", 30, 60_000);
+        if (!rl.allowed) {
+          return jsonRes(
+            request,
+            { ok: false, error: `Rate limit exceeded. Wait ${rl.retryAfter}s.` },
+            429,
+            { "Retry-After": rl.retryAfter }
+          );
+        }
+        if (!(await verifyAdminToken(request, env))) {
+          return errRes(request, 401, "Admin unauthorized");
+        }
+
+        // GET /api/admin/overview (Single aggregated query — no DDoS on page load)
+        if (path === "/api/admin/overview" && method === "GET") {
+          const nowSec = Math.floor(Date.now() / 1000);
+          const [statsRow, folderCountRow, activeSharesRow, usersRes, recentFilesRes] = await Promise.all([
+            env.DB.prepare(
+              "SELECT COUNT(DISTINCT user_id) AS userCount, COUNT(*) AS fileCount, COALESCE(SUM(size_bytes), 0) AS totalBytes, COALESCE(SUM(encrypted_size_bytes), 0) AS totalEncBytes FROM file_items"
+            ).first(),
+            env.DB.prepare("SELECT COUNT(*) AS folderCount FROM file_folders").first(),
+            env.DB.prepare("SELECT COUNT(*) AS shareCount FROM file_shares WHERE expires_at > ?").bind(nowSec).first(),
+            env.DB.prepare(
+              "SELECT user_id, COUNT(*) AS fileCount, COALESCE(SUM(size_bytes), 0) AS usedBytes, MAX(updated_at) AS lastActive FROM file_items GROUP BY user_id ORDER BY usedBytes DESC LIMIT 50"
+            ).all(),
+            env.DB.prepare(
+              "SELECT id, user_id, name, mime_type, size_bytes, is_trashed, created_at FROM file_items ORDER BY created_at DESC LIMIT 30"
+            ).all(),
+          ]);
+
+          return jsonRes(request, {
+            ok: true,
+            stats: {
+              userCount: Number(statsRow?.userCount || 0),
+              folderCount: Number(folderCountRow?.folderCount || 0),
+              fileCount: Number(statsRow?.fileCount || 0),
+              totalBytes: Number(statsRow?.totalBytes || 0),
+              totalEncBytes: Number(statsRow?.totalEncBytes || 0),
+              activeShares: Number(activeSharesRow?.shareCount || 0),
+            },
+            users: usersRes.results || [],
+            recentFiles: recentFilesRes.results || [],
+          });
+        }
+
+        // POST /api/admin/cleanup-shares
+        if (path === "/api/admin/cleanup-shares" && method === "POST") {
+          const nowSec = Math.floor(Date.now() / 1000);
+          const res = await env.DB.prepare("DELETE FROM file_shares WHERE expires_at <= ?").bind(nowSec).run();
+          return jsonRes(request, { ok: true, deleted: Number(res.meta?.changes || 0) });
+        }
+
+        // DELETE /api/admin/files/:id
+        if (path.startsWith("/api/admin/files/") && method === "DELETE") {
+          const id = decodeURIComponent(path.slice("/api/admin/files/".length));
+          const existing = await env.DB.prepare("SELECT id, r2_key FROM file_items WHERE id = ?").bind(id).first();
+          if (!existing) return errRes(request, 404, "File not found");
+          if (existing.r2_key) await env.FILE_BUCKET.delete(existing.r2_key);
+          await env.DB.prepare("DELETE FROM file_shares WHERE target_type = 'file' AND target_id = ?").bind(id).run();
+          await env.DB.prepare("DELETE FROM file_items WHERE id = ?").bind(id).run();
+          return jsonRes(request, { ok: true });
+        }
+
+        // DELETE /api/admin/users/:userId
+        if (path.startsWith("/api/admin/users/") && method === "DELETE") {
+          const targetUid = Number(decodeURIComponent(path.slice("/api/admin/users/".length)));
+          if (!targetUid) return errRes(request, 400, "Invalid userId");
+          const files = await env.DB.prepare("SELECT r2_key FROM file_items WHERE user_id = ?").bind(targetUid).all();
+          const keys = (files.results || []).map((f) => f.r2_key).filter(Boolean);
+          if (keys.length) await deleteR2KeysInBatches(env, keys);
+          await env.DB.prepare("DELETE FROM file_shares WHERE user_id = ?").bind(targetUid).run();
+          await env.DB.prepare("DELETE FROM file_items WHERE user_id = ?").bind(targetUid).run();
+          await env.DB.prepare("DELETE FROM file_folders WHERE user_id = ?").bind(targetUid).run();
+          await env.DB.prepare("DELETE FROM file_notifications WHERE user_id = ?").bind(targetUid).run();
+          return jsonRes(request, { ok: true });
+        }
+
+        return errRes(request, 404, "Admin route not found");
+      }
 
       // ---- Public Share Endpoints (no login required, strictly 3h expiry) ----
       if (path.startsWith("/api/shares/") && method === "GET") {

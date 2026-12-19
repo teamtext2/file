@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#fc8424" />
+  <title>Chính sách Bảo mật — Spac2 File</title>
+  <meta name="robots" content="index, follow" />
+  <meta name="description" content="Chính sách bảo mật dữ liệu, mã hóa AES-256-GCM, phiên đăng nhập và quyền riêng tư của người dùng trên Spac2 File (file.spac2.com)." />
+  <link rel="canonical" href="https://file.spac2.com/privacy.html" />
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=20261219" />
+  <style>
+    :root {
+      --bg: #f2f2f7;
+      --surface: rgba(255, 255, 255, 0.9);
+      --solid: #ffffff;
+      --border: rgba(60, 60, 67, 0.10);
+      --text: #1c1c1e;
+      --muted: #6e6e73;
+      --accent: #fc8424;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.7;
+      -webkit-font-smoothing: antialiased;
+    }
+    .container { max-width: 860px; margin: 0 auto; padding: 20px 18px 60px; }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 18px;
+      background: var(--surface);
+      backdrop-filter: blur(20px);
+      border: 0.5px solid var(--border);
+      border-radius: 20px;
+      margin-bottom: 22px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--text); font-weight: 700; }
+    .brand img { width: 32px; height: 32px; border-radius: 9px; }
+    .nav-links { display: flex; gap: 8px; flex-wrap: wrap; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      padding: 8px 15px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      text-decoration: none;
+    }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-secondary { background: var(--solid); color: var(--text); border: 0.5px solid var(--border); }
+    .doc-card {
+      background: var(--solid);
+      border: 0.5px solid var(--border);
+      border-radius: 24px;
+      padding: 30px 26px;
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.04);
+    }
+    h1 { margin: 0 0 6px; font-size: 26px; letter-spacing: -0.02em; }
+    .updated { font-size: 13px; color: var(--muted); margin-bottom: 22px; }
+    h2 { font-size: 17px; margin: 24px 0 8px; color: var(--text); }
+    p, li { font-size: 14.5px; color: #3a3a3c; }
+    ul { padding-left: 20px; margin: 8px 0; }
+    li { margin-bottom: 6px; }
+    footer { margin-top: 28px; text-align: center; font-size: 13px; color: var(--muted); }
+    footer a { color: #e86f0c; text-decoration: none; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="topbar">
+      <a href="/" class="brand">
+        <img src="/apple-touch-icon.png?v=20261219" alt="Spac2 File" />
+        <span>Spac2 File</span>
+      </a>
+      <div class="nav-links">
+        <a href="/about-spac2-file.html" class="btn btn-secondary">Giới thiệu</a>
+        <a href="/terms.html" class="btn btn-secondary">Điều khoản</a>
+        <a href="/" class="btn btn-primary">Mở Drive</a>
+      </div>
+    </header>
+
+    <main class="doc-card">
+      <h1>Chính sách Bảo mật</h1>
+      <div class="updated">Cập nhật lần cuối: 19/12/2026 • Áp dụng cho Spac2 File (<code>file.spac2.com</code>)</div>
+
+      <p>
+        Spac2 File cam kết tôn trọng và bảo vệ quyền riêng tư đối với dữ liệu tài liệu của bạn. Chính sách này giải thích rõ những thông tin nào được thu thập, cách dữ liệu được mã hóa, lưu trữ và quyền kiểm soát của bạn.
+      </p>
+
+      <h2>1. Thông tin chúng tôi thu thập</h2>
+      <ul>
+        <li><strong>Thông tin tài khoản Spac2</strong>: Khi bạn đăng nhập qua hệ thống tài khoản Spac2 (<code>spac2.com/acc</code>), hệ thống nhận mã định danh người dùng (<code>user_id</code>), tên hiển thị/username, địa chỉ email và ảnh đại diện để hiển thị hồ sơ và phân tách dữ liệu từng tài khoản.</li>
+        <li><strong>Siêu dữ liệu tệp &amp; thư mục</strong>: Tên tệp, tên thư mục, màu sắc nhãn thư mục, dung lượng, loại MIME, mã băm toàn vẹn (SHA-256) và thời gian tạo/chỉnh sửa để phục vụ hiển thị và tìm kiếm.</li>
+        <li><strong>Dữ liệu phân tích truy cập</strong>: Trang sử dụng Google Analytics (<code>G-JCMEMFLZ14</code>) và bộ đếm lượt xem nội bộ (<code>team.spac2.com</code>) ở mức tổng hợp nhằm cải thiện hiệu năng và trải nghiệm người dùng.</li>
+      </ul>
+
+      <h2>2. Mã hóa &amp; Lưu trữ dữ liệu</h2>
+      <ul>
+        <li><strong>Mã hóa trước khi lưu trữ</strong>: Mọi tệp tin tải lên được mã hóa bằng thuật toán <strong>AES-256-GCM</strong> kết hợp dẫn xuất khóa theo từng người dùng (<strong>HKDF-SHA256</strong>) trước khi ghi lên Cloudflare R2.</li>
+        <li><strong>Phân tách quyền truy cập</strong>: Mọi truy vấn thư mục, tệp tin và giải mã đều kiểm tra định danh <code>user_id</code> hợp lệ từ phiên đăng nhập.</li>
+      </ul>
+
+      <h2>3. Cookie, Bộ nhớ trình duyệt &amp; IndexedDB</h2>
+      <ul>
+        <li><strong>Cookie dùng chung (<code>.spac2.com</code>)</strong>: Cookie <code>auth_token</code> được sử dụng để đồng bộ phiên đăng nhập giữa <code>spac2.com</code> và <code>file.spac2.com</code>.</li>
+        <li><strong>Bộ nhớ đệm IndexedDB có mã hóa</strong>: Danh sách thư mục/tệp được lưu tạm trên trình duyệt ở dạng đã mã hóa theo phiên (tự hết hạn sau 15 phút) giúp tải trang mượt hơn. Khi bạn bấm đăng xuất hoặc hết phiên, toàn bộ bộ nhớ đệm này bị xóa trắng và không thể giải mã lại.</li>
+      </ul>
+
+      <h2>4. Chia sẻ liên kết (3 giờ)</h2>
+      <p>
+        Khi bạn chủ động tạo liên kết chia sẻ cho một tệp hoặc thư mục, bất kỳ ai sở hữu liên kết hợp lệ đều có thể xem danh sách hoặc tải xuống nội dung được chia sẻ trong thời hạn <strong>3 giờ</strong>. Sau 3 giờ, liên kết tự động hết hiệu lực.
+      </p>
+
+      <h2>5. Quyền kiểm soát &amp; Xóa dữ liệu của bạn</h2>
+      <ul>
+        <li>Bạn có thể di chuyển tệp/thư mục vào thùng rác (<em>Recently Deleted</em>) để khôi phục hoặc <strong>xóa vĩnh viễn</strong> (xóa sạch khỏi cả Cloudflare D1 và R2) bất kỳ lúc nào.</li>
+        <li>Bạn có thể quản lý thông tin tài khoản, mật khẩu và gói lưu trữ tại <a href="https://spac2.com/acc">spac2.com/acc</a>.</li>
+      </ul>
+
+      <h2>6. Thay đổi chính sách</h2>
+      <p>
+        Chính sách bảo mật có thể được cập nhật theo sự phát triển của hệ sinh thái Spac2. Phiên bản mới nhất luôn được công bố tại trang này.
+      </p>
+    </main>
+
+    <footer>
+      <a href="/">Spac2 File</a> • <a href="/about-spac2-file.html">Giới thiệu</a> • <a href="/terms.html">Điều khoản sử dụng</a> • <a href="https://spac2.com/acc">Tài khoản Spac2</a>
+    </footer>
+  </div>
+</body>
+</html>
