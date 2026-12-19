@@ -214,14 +214,15 @@ async function verifySpac2Jwt(env, token) {
   }
 }
 
-async function authenticateUser(request, env, url) {
-  const token = extractToken(request, url);
-  if (!token) return null;
+function normalizeAvatarUrl(raw, authServer) {
+  const val = String(raw || "").trim();
+  if (!val) return "";
+  if (val.startsWith("http://") || val.startsWith("https://") || val.startsWith("data:")) return val;
+  if (val.startsWith("//")) return `https:${val}`;
+  return `${authServer}${val.startsWith("/") ? "" : "/"}${val}`;
+}
 
-  const jwtUser = await verifySpac2Jwt(env, token);
-  if (jwtUser) return jwtUser;
-
-  // Fallback: verify directly with sever.spac2.com/api/profile
+async function fetchAuthServerProfile(env, token) {
   const authServer = (env.AUTH_SERVER_URL || "https://sever.spac2.com").replace(/\/+$/, "");
   try {
     const res = await fetch(`${authServer}/api/profile`, {
@@ -236,12 +237,26 @@ async function authenticateUser(request, env, url) {
       user_id: uid,
       username: u.username || "",
       email: u.email || "",
-      avatar: u.avatar || "",
+      avatar: normalizeAvatarUrl(u.avatar || u.avatar_url || u.picture || "", authServer),
       name: u.name || "",
     };
   } catch {
     return null;
   }
+}
+
+async function authenticateUser(request, env, url) {
+  const token = extractToken(request, url);
+  if (!token) return null;
+
+  const jwtUser = await verifySpac2Jwt(env, token);
+  if (jwtUser) {
+    const authServer = (env.AUTH_SERVER_URL || "https://sever.spac2.com").replace(/\/+$/, "");
+    jwtUser.avatar = normalizeAvatarUrl(jwtUser.avatar, authServer);
+    return jwtUser;
+  }
+
+  return fetchAuthServerProfile(env, token);
 }
 
 /* -------------------- AES-256-GCM + HKDF Key Management -------------------- */
@@ -413,6 +428,13 @@ async function isFolderDescendant(env, userId, rootFolderId, targetFolderId) {
   return false;
 }
 
+async function deleteR2KeysInBatches(env, keys) {
+  const valid = (keys || []).filter(Boolean);
+  for (let i = 0; i < valid.length; i += 500) {
+    await env.FILE_BUCKET.delete(valid.slice(i, i + 500));
+  }
+}
+
 async function deleteFolderRecursive(env, userId, folderId) {
   const subFolders = await env.DB.prepare(
     "SELECT id FROM file_folders WHERE user_id = ? AND parent_id = ?"
@@ -430,10 +452,18 @@ async function deleteFolderRecursive(env, userId, folderId) {
     .bind(userId, folderId)
     .all();
 
-  const keys = (files.results || []).map((f) => f.r2_key).filter(Boolean);
+  const fileRows = files.results || [];
+  const keys = fileRows.map((f) => f.r2_key).filter(Boolean);
   if (keys.length) {
-    await env.FILE_BUCKET.delete(keys);
+    await deleteR2KeysInBatches(env, keys);
   }
+
+  for (const f of fileRows) {
+    await env.DB.prepare("DELETE FROM file_shares WHERE user_id = ? AND target_type = 'file' AND target_id = ?")
+      .bind(userId, f.id)
+      .run();
+  }
+
   await env.DB.prepare("DELETE FROM file_items WHERE user_id = ? AND folder_id = ?")
     .bind(userId, folderId)
     .run();
@@ -575,6 +605,21 @@ export default {
 
       // GET /api/me
       if (path === "/api/me" && method === "GET") {
+        let profileUser = user;
+        if (!profileUser.avatar) {
+          const token = extractToken(request, url);
+          const remote = token ? await fetchAuthServerProfile(env, token) : null;
+          if (remote) {
+            profileUser = {
+              ...profileUser,
+              username: profileUser.username || remote.username,
+              email: profileUser.email || remote.email,
+              avatar: remote.avatar || "",
+              name: profileUser.name || remote.name || "",
+            };
+          }
+        }
+
         const usage = await env.DB.prepare(
           "SELECT COALESCE(SUM(size_bytes), 0) AS usedBytes, COUNT(*) AS fileCount FROM file_items WHERE user_id = ?"
         )
@@ -588,7 +633,7 @@ export default {
 
         return jsonRes(request, {
           ok: true,
-          user,
+          user: profileUser,
           storage: {
             usedBytes: Number(usage?.usedBytes || 0),
             fileCount: Number(usage?.fileCount || 0),
@@ -770,27 +815,32 @@ export default {
           customMetadata: { encrypted: "aes-256-gcm", userId: String(uid) },
         });
 
-        await env.DB.prepare(
-          `INSERT INTO file_items (
-            id, user_id, folder_id, name, mime_type, size_bytes, encrypted_size_bytes,
-            r2_key, wrapped_dek, dek_iv, file_iv, sha256_plain
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-        )
-          .bind(
-            fileId,
-            uid,
-            folderId,
-            safeName,
-            mimeType,
-            plainBuffer.byteLength,
-            encResult.ciphertext.byteLength,
-            r2Key,
-            encResult.wrappedDek,
-            encResult.dekIv,
-            encResult.fileIv,
-            encResult.sha256Plain
+        try {
+          await env.DB.prepare(
+            `INSERT INTO file_items (
+              id, user_id, folder_id, name, mime_type, size_bytes, encrypted_size_bytes,
+              r2_key, wrapped_dek, dek_iv, file_iv, sha256_plain
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
           )
-          .run();
+            .bind(
+              fileId,
+              uid,
+              folderId,
+              safeName,
+              mimeType,
+              plainBuffer.byteLength,
+              encResult.ciphertext.byteLength,
+              r2Key,
+              encResult.wrappedDek,
+              encResult.dekIv,
+              encResult.fileIv,
+              encResult.sha256Plain
+            )
+            .run();
+        } catch (dbErr) {
+          await env.FILE_BUCKET.delete(r2Key).catch(() => {});
+          throw dbErr;
+        }
 
         await addNotification(
           env,
@@ -868,13 +918,56 @@ export default {
           .first();
         if (!existing) return errRes(request, 404, "File not found");
 
-        await env.FILE_BUCKET.delete(existing.r2_key);
+        if (existing.r2_key) {
+          await env.FILE_BUCKET.delete(existing.r2_key);
+        }
         await env.DB.prepare("DELETE FROM file_shares WHERE user_id = ? AND target_type = 'file' AND target_id = ?")
           .bind(uid, id)
           .run();
         await env.DB.prepare("DELETE FROM file_items WHERE id = ? AND user_id = ?").bind(id, uid).run();
         await addNotification(env, uid, "File Deleted", `Permanently deleted "${existing.name}"`, "warn");
 
+        return jsonRes(request, { ok: true });
+      }
+
+      // DELETE /api/trash (Empty all trashed folders & files from D1 + R2)
+      if (path === "/api/trash" && method === "DELETE") {
+        const trashedFolders = await env.DB.prepare(
+          "SELECT id FROM file_folders WHERE user_id = ? AND is_trashed = 1"
+        )
+          .bind(uid)
+          .all();
+
+        for (const f of trashedFolders.results || []) {
+          await deleteFolderRecursive(env, uid, f.id);
+        }
+
+        const trashedFiles = await env.DB.prepare(
+          "SELECT id, r2_key FROM file_items WHERE user_id = ? AND is_trashed = 1"
+        )
+          .bind(uid)
+          .all();
+
+        const fileRows = trashedFiles.results || [];
+        const keys = fileRows.map((f) => f.r2_key).filter(Boolean);
+        if (keys.length) {
+          await deleteR2KeysInBatches(env, keys);
+        }
+        for (const f of fileRows) {
+          await env.DB.prepare("DELETE FROM file_shares WHERE user_id = ? AND target_type = 'file' AND target_id = ?")
+            .bind(uid, f.id)
+            .run();
+        }
+        await env.DB.prepare("DELETE FROM file_items WHERE user_id = ? AND is_trashed = 1")
+          .bind(uid)
+          .run();
+
+        const nowSec = Math.floor(Date.now() / 1000);
+        await env.DB.prepare("DELETE FROM file_shares WHERE user_id = ? AND expires_at <= ?")
+          .bind(uid, nowSec)
+          .run();
+
+        await addNotification(env, uid, "Trash Emptied", "All trashed files and folders were permanently deleted.", "warn");
         return jsonRes(request, { ok: true });
       }
 

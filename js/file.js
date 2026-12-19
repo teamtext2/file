@@ -95,6 +95,7 @@
     breadcrumbs: [],
     previewFileId: null,
     dragItem: null,
+    syncingIds: new Set(),
   };
 
   const $ = (id) => document.getElementById(id);
@@ -318,6 +319,25 @@
       state.lastToken = token;
       const data = await apiFetch('/api/me');
       state.user = data.user;
+      if (state.user && !state.user.avatar) {
+        try {
+          const pRes = await fetch(`${AUTH_BASE}/api/profile`, {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          if (pRes.ok) {
+            const pData = await pRes.json().catch(() => ({}));
+            const pu = pData?.user || pData;
+            const av = pu?.avatar || pu?.avatar_url || pu?.picture || '';
+            if (av) {
+              state.user.avatar = av.startsWith('http') || av.startsWith('data:')
+                ? av
+                : `${AUTH_BASE}${av.startsWith('/') ? '' : '/'}${av}`;
+            }
+          }
+        } catch {
+          // Ignore avatar fallback error
+        }
+      }
       $('storageText').textContent = formatBytes(data.storage?.usedBytes || 0);
       $('fileCountText').textContent = `${data.storage?.fileCount || 0} encrypted files`;
       const pct = Math.min(100, ((data.storage?.usedBytes || 0) / (1024 * 1024 * 1024)) * 100);
@@ -415,6 +435,10 @@
     container.className = state.viewMode === 'list' ? 'items-list' : 'items-grid';
 
     const hasItems = state.folders.length > 0 || state.files.length > 0;
+    const emptyTrashBtn = $('btnEmptyTrash');
+    if (emptyTrashBtn) {
+      emptyTrashBtn.classList.toggle('hidden', !(state.view === 'trash' && hasItems));
+    }
     $('emptyState').classList.toggle('hidden', hasItems);
     if (!hasItems) {
       container.innerHTML = '';
@@ -431,8 +455,10 @@
            <button class="act-btn danger" data-act="trash-folder" data-id="${escapeHtml(f.id)}" title="Move to Trash">${SVG.trash}</button>`;
 
       const isTrash = state.view === 'trash';
+      const isSyncing = state.syncingIds.has(f.id);
       return `
-        <div class="item-card" ${isTrash ? '' : 'draggable="true"'} data-drag-type="folder" data-drag-id="${escapeHtml(f.id)}" data-drag-name="${escapeHtml(f.name)}" ${isTrash ? '' : `data-drop-folder="${escapeHtml(f.id)}"`}>
+        <div class="item-card ${isSyncing ? 'is-syncing' : ''}" ${isTrash ? '' : 'draggable="true"'} data-drag-type="folder" data-drag-id="${escapeHtml(f.id)}" data-drag-name="${escapeHtml(f.name)}" ${isTrash ? '' : `data-drop-folder="${escapeHtml(f.id)}"`}>
+          ${isSyncing ? '<span class="item-sync-badge" title="Syncing..."><span class="item-sync-spinner"></span></span>' : ''}
           <div class="item-top" data-open-folder="${escapeHtml(f.id)}">
             <span class="item-squircle folder">${renderFolderSvg(f.color, f.id)}</span>
             <div class="item-info">
@@ -457,8 +483,10 @@
            <button class="act-btn danger" data-act="trash-file" data-id="${escapeHtml(f.id)}" title="Trash">${SVG.trash}</button>`;
 
       const isTrash = state.view === 'trash';
+      const isSyncing = state.syncingIds.has(f.id);
       return `
-        <div class="item-card" ${isTrash ? '' : 'draggable="true"'} data-drag-type="file" data-drag-id="${escapeHtml(f.id)}" data-drag-name="${escapeHtml(f.name)}">
+        <div class="item-card ${isSyncing ? 'is-syncing' : ''}" ${isTrash ? '' : 'draggable="true"'} data-drag-type="file" data-drag-id="${escapeHtml(f.id)}" data-drag-name="${escapeHtml(f.name)}">
+          ${isSyncing ? '<span class="item-sync-badge" title="Syncing..."><span class="item-sync-spinner"></span></span>' : ''}
           <div class="item-top" data-preview-file="${escapeHtml(f.id)}">
             <span class="item-squircle ${meta.cls}">${meta.svg}</span>
             <div class="item-info">
@@ -570,35 +598,57 @@
     await Promise.all([loadProfile(), loadItems()]);
   }
 
+  function setItemSyncing(id, isSyncing) {
+    if (!id) return;
+    if (isSyncing) state.syncingIds.add(id);
+    else state.syncingIds.delete(id);
+    renderItems();
+  }
+
+  async function runWithCardSpinner(id, taskFn) {
+    setItemSyncing(id, true);
+    try {
+      return await taskFn();
+    } finally {
+      setItemSyncing(id, false);
+    }
+  }
+
   async function moveItem(type, id, targetFolderId, targetLabel = 'folder') {
     if (!id || !type) return;
     if (type === 'folder' && id === targetFolderId) return;
-    if (type === 'folder') {
-      await apiFetch(`/api/folders/${encodeURIComponent(id)}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ parentId: targetFolderId || null }),
-      });
-    } else {
-      await apiFetch(`/api/files/${encodeURIComponent(id)}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ folderId: targetFolderId || null }),
-      });
-    }
+    await runWithCardSpinner(id, async () => {
+      if (type === 'folder') {
+        await apiFetch(`/api/folders/${encodeURIComponent(id)}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ parentId: targetFolderId || null }),
+        });
+        state.folders = state.folders.filter((x) => x.id !== id);
+      } else {
+        await apiFetch(`/api/files/${encodeURIComponent(id)}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ folderId: targetFolderId || null }),
+        });
+        state.files = state.files.filter((x) => x.id !== id);
+      }
+    });
     showToast(`Moved to ${targetLabel}`);
-    await loadItems();
   }
 
   async function trashItem(type, id) {
     if (!id || !type) return;
-    await apiFetch(`/api/${type === 'folder' ? 'folders' : 'files'}/${encodeURIComponent(id)}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ isTrashed: true }),
+    await runWithCardSpinner(id, async () => {
+      await apiFetch(`/api/${type === 'folder' ? 'folders' : 'files'}/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isTrashed: true }),
+      });
+      if (type === 'folder') state.folders = state.folders.filter((x) => x.id !== id);
+      else state.files = state.files.filter((x) => x.id !== id);
     });
     showToast('Moved to Trash');
-    await loadItems();
   }
 
   function openActionDialog({
@@ -1022,22 +1072,36 @@
       try {
         if (act === 'download-file') {
           const f = state.files.find((x) => x.id === id);
-          await downloadFile(id, f?.name);
+          await runWithCardSpinner(id, () => downloadFile(id, f?.name));
         } else if (act === 'color-folder') {
           const folder = state.folders.find((x) => x.id === id);
           await openFolderColorModal(folder);
         } else if (act === 'share-file') {
-          await createShareLink('file', id);
+          await runWithCardSpinner(id, () => createShareLink('file', id));
         } else if (act === 'share-folder') {
-          await createShareLink('folder', id);
+          await runWithCardSpinner(id, () => createShareLink('folder', id));
         } else if (act === 'star-file') {
           const f = state.files.find((x) => x.id === id);
-          await apiFetch(`/api/files/${encodeURIComponent(id)}`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ isStarred: !f?.is_starred }),
-          });
-          await loadItems();
+          if (!f) return;
+          const prev = f.is_starred;
+          f.is_starred = prev ? 0 : 1;
+          try {
+            await runWithCardSpinner(id, () =>
+              apiFetch(`/api/files/${encodeURIComponent(id)}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ isStarred: !prev }),
+              })
+            );
+            if (state.view === 'starred' && !f.is_starred) {
+              state.files = state.files.filter((x) => x.id !== id);
+              renderItems();
+            }
+          } catch (err) {
+            f.is_starred = prev;
+            renderItems();
+            throw err;
+          }
         } else if (act === 'rename-file' || act === 'rename-folder') {
           const isFolder = act === 'rename-folder';
           const list = isFolder ? state.folders : state.files;
@@ -1049,22 +1113,35 @@
             hasInput: true,
             confirmText: 'Save',
           });
-          if (!nextName) return;
-          await apiFetch(`/api/${isFolder ? 'folders' : 'files'}/${encodeURIComponent(id)}`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name: nextName.trim() }),
-          });
-          await loadItems();
+          if (!nextName || !cur) return;
+          const prevName = cur.name;
+          cur.name = nextName.trim();
+          try {
+            await runWithCardSpinner(id, () =>
+              apiFetch(`/api/${isFolder ? 'folders' : 'files'}/${encodeURIComponent(id)}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: cur.name }),
+              })
+            );
+          } catch (err) {
+            cur.name = prevName;
+            renderItems();
+            throw err;
+          }
         } else if (act === 'trash-file' || act === 'restore-file' || act === 'trash-folder' || act === 'restore-folder') {
           const isFolder = act.endsWith('folder');
           const isTrashed = act.startsWith('trash');
-          await apiFetch(`/api/${isFolder ? 'folders' : 'files'}/${encodeURIComponent(id)}`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ isTrashed }),
+          await runWithCardSpinner(id, async () => {
+            await apiFetch(`/api/${isFolder ? 'folders' : 'files'}/${encodeURIComponent(id)}`, {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ isTrashed }),
+            });
+            if (isFolder) state.folders = state.folders.filter((x) => x.id !== id);
+            else state.files = state.files.filter((x) => x.id !== id);
           });
-          await loadItems();
+          showToast(isTrashed ? 'Moved to Trash' : 'Restored');
         } else if (act === 'purge-file' || act === 'purge-folder') {
           const confirmed = await openActionDialog({
             title: 'Permanently Delete',
@@ -1074,8 +1151,13 @@
           });
           if (!confirmed) return;
           const isFolder = act === 'purge-folder';
-          await apiFetch(`/api/${isFolder ? 'folders' : 'files'}/${encodeURIComponent(id)}`, { method: 'DELETE' });
-          await Promise.all([loadProfile(), loadItems()]);
+          await runWithCardSpinner(id, async () => {
+            await apiFetch(`/api/${isFolder ? 'folders' : 'files'}/${encodeURIComponent(id)}`, { method: 'DELETE' });
+            if (isFolder) state.folders = state.folders.filter((x) => x.id !== id);
+            else state.files = state.files.filter((x) => x.id !== id);
+          });
+          showToast('Permanently deleted');
+          loadProfile().catch(() => {});
         }
       } catch (err) {
         showToast(err.message);
@@ -1098,6 +1180,59 @@
 
     document.querySelectorAll('[data-close]').forEach((btn) => {
       btn.onclick = () => $(btn.dataset.close).classList.add('hidden');
+    });
+
+    const emptyTrashBtn = $('btnEmptyTrash');
+    if (emptyTrashBtn) {
+      emptyTrashBtn.onclick = async () => {
+        const confirmed = await openActionDialog({
+          title: 'Empty Trash',
+          message: 'Permanently delete all items in Trash from D1 & R2? This cannot be undone.',
+          confirmText: 'Empty Trash',
+          danger: true,
+        });
+        if (!confirmed) return;
+        try {
+          await apiFetch('/api/trash', { method: 'DELETE' });
+          showToast('Trash emptied');
+          await Promise.all([loadProfile(), loadItems()]);
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    }
+
+    const isEditable = (el) => {
+      if (!el) return false;
+      const tag = el.tagName;
+      return tag === 'INPUT' || tag === 'TEXTAREA' || el.isContentEditable;
+    };
+
+    document.addEventListener('contextmenu', (e) => {
+      if (!isEditable(e.target)) e.preventDefault();
+    });
+
+    document.addEventListener('selectstart', (e) => {
+      if (!isEditable(e.target)) e.preventDefault();
+    });
+
+    document.addEventListener('copy', (e) => {
+      if (!isEditable(e.target)) e.preventDefault();
+    });
+
+    document.addEventListener('cut', (e) => {
+      if (!isEditable(e.target)) e.preventDefault();
+    });
+
+    document.addEventListener('dragstart', (e) => {
+      if (e.target && e.target.tagName === 'IMG') e.preventDefault();
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (isEditable(e.target)) return;
+      if ((e.ctrlKey || e.metaKey) && ['c', 'x', 'u', 's', 'a'].includes(e.key.toLowerCase())) {
+        e.preventDefault();
+      }
     });
 
     const clearDropHighlights = () => {
