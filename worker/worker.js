@@ -107,7 +107,7 @@ function getCorsHeaders(request) {
   const origin = request.headers.get("Origin");
   const headers = new Headers({
     "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, Authorization",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-File-Name, X-File-Mime, X-Folder-Id",
     "Access-Control-Max-Age": "86400",
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
@@ -1197,29 +1197,75 @@ export default {
         return jsonRes(request, { ok: true });
       }
 
-      // POST /api/files/upload (Multipart upload -> AES-256-GCM Encrypt -> R2 + D1 key wrap)
+      // POST /api/files/upload (Fast raw binary or Multipart -> Parallel AES-256-GCM Encrypt -> R2 + D1)
       if (path === "/api/files/upload" && method === "POST") {
-        const form = await request.formData();
-        const file = form.get("file");
-        const folderId = form.get("folderId") ? String(form.get("folderId")) : null;
+        const reqContentType = (request.headers.get("Content-Type") || "").toLowerCase();
+        const maxBytes = Number(env.MAX_FILE_SIZE_BYTES || DEFAULT_MAX_FILE_BYTES);
+        const quotaBytes = Number(env.FREE_QUOTA_BYTES || DEFAULT_FREE_QUOTA_BYTES);
 
-        if (!file || typeof file === "string" || typeof file.arrayBuffer !== "function") {
-          return errRes(request, 400, "Missing file");
+        let plainBuffer = null;
+        let safeName = "file";
+        let mimeType = "application/octet-stream";
+        let folderId = null;
+        let thumbBuf = null;
+        let kek = null;
+        let usageRow = null;
+
+        if (!reqContentType.includes("multipart/form-data")) {
+          const rawName = request.headers.get("X-File-Name") || "file";
+          let decodedName = rawName;
+          try { decodedName = decodeURIComponent(rawName); } catch {}
+          safeName = sanitizeName(decodedName, "file");
+          mimeType = request.headers.get("X-File-Mime") || "application/octet-stream";
+          const hdrFolder = request.headers.get("X-Folder-Id");
+          folderId = hdrFolder ? String(hdrFolder) : null;
+
+          [plainBuffer, kek, usageRow] = await Promise.all([
+            request.arrayBuffer(),
+            getOrCreateUserKek(env, uid),
+            env.DB.prepare("SELECT COALESCE(SUM(size_bytes), 0) AS usedBytes FROM file_items WHERE user_id = ?")
+              .bind(uid)
+              .first(),
+          ]);
+        } else {
+          const [form, fetchedKek, fetchedUsage] = await Promise.all([
+            request.formData(),
+            getOrCreateUserKek(env, uid),
+            env.DB.prepare("SELECT COALESCE(SUM(size_bytes), 0) AS usedBytes FROM file_items WHERE user_id = ?")
+              .bind(uid)
+              .first(),
+          ]);
+          kek = fetchedKek;
+          usageRow = fetchedUsage;
+          const file = form.get("file");
+          folderId = form.get("folderId") ? String(form.get("folderId")) : null;
+          if (!file || typeof file === "string" || typeof file.arrayBuffer !== "function") {
+            return errRes(request, 400, "Missing file");
+          }
+          safeName = sanitizeName(file.name, "file");
+          mimeType = file.type || "application/octet-stream";
+          const thumbFile = form.get("thumb");
+          const hasThumb =
+            thumbFile &&
+            typeof thumbFile !== "string" &&
+            typeof thumbFile.arrayBuffer === "function" &&
+            thumbFile.size > 0 &&
+            thumbFile.size <= 131072;
+          [plainBuffer, thumbBuf] = await Promise.all([
+            file.arrayBuffer(),
+            hasThumb ? thumbFile.arrayBuffer() : Promise.resolve(null),
+          ]);
         }
 
-        const maxBytes = Number(env.MAX_FILE_SIZE_BYTES || DEFAULT_MAX_FILE_BYTES);
-        if (file.size > maxBytes) {
+        if (!plainBuffer || plainBuffer.byteLength === 0) {
+          return errRes(request, 400, "Empty file");
+        }
+        if (plainBuffer.byteLength > maxBytes) {
           return errRes(request, 413, `File exceeds ${Math.round(maxBytes / 1048576)}MB limit`);
         }
 
-        const quotaBytes = Number(env.FREE_QUOTA_BYTES || DEFAULT_FREE_QUOTA_BYTES);
-        const usageRow = await env.DB.prepare(
-          "SELECT COALESCE(SUM(size_bytes), 0) AS usedBytes FROM file_items WHERE user_id = ?"
-        )
-          .bind(uid)
-          .first();
         const usedBytes = Number(usageRow?.usedBytes || 0);
-        if (usedBytes + file.size > quotaBytes) {
+        if (usedBytes + plainBuffer.byteLength > quotaBytes) {
           return errRes(
             request,
             413,
@@ -1228,23 +1274,6 @@ export default {
         }
 
         const fileId = crypto.randomUUID();
-        const safeName = sanitizeName(file.name, "file");
-        const mimeType = file.type || "application/octet-stream";
-        const plainBuffer = await file.arrayBuffer();
-
-        const thumbFile = form.get("thumb");
-        const hasThumb =
-          thumbFile &&
-          typeof thumbFile !== "string" &&
-          typeof thumbFile.arrayBuffer === "function" &&
-          thumbFile.size > 0 &&
-          thumbFile.size <= 131072;
-
-        const [kek, thumbBuf] = await Promise.all([
-          getOrCreateUserKek(env, uid),
-          hasThumb ? thumbFile.arrayBuffer() : Promise.resolve(null),
-        ]);
-
         const [encResult, thumbEnc] = await Promise.all([
           encryptFileForR2(env, uid, fileId, plainBuffer, { kek }),
           thumbBuf ? encryptFileForR2(env, uid, `${fileId}:thumb`, thumbBuf, { kek, skipDigest: true }) : Promise.resolve(null),

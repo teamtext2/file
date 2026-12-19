@@ -1063,41 +1063,45 @@
   async function generateClientThumbnailBlob(file) {
     if (!isPreviewableImage(file.type, file.name)) return null;
     try {
-      const url = URL.createObjectURL(file);
-      const img = await new Promise((resolve, reject) => {
-        const i = new Image();
-        i.onload = () => resolve(i);
-        i.onerror = reject;
-        i.src = url;
-      });
       const maxDim = 160;
-      const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
-      const w = Math.max(1, Math.round((img.naturalWidth || maxDim) * scale));
-      const h = Math.max(1, Math.round((img.naturalHeight || maxDim) * scale));
       const canvas = document.createElement('canvas');
-      canvas.width = w;
-      canvas.height = h;
-      const ctx = canvas.getContext('2d');
-      ctx.drawImage(img, 0, 0, w, h);
-      URL.revokeObjectURL(url);
+      if (typeof createImageBitmap === 'function') {
+        const bmp = await createImageBitmap(file, { resizeWidth: maxDim, resizeQuality: 'medium' });
+        const scale = Math.min(1, maxDim / Math.max(bmp.width || 1, bmp.height || 1));
+        canvas.width = Math.max(1, Math.round(bmp.width * scale));
+        canvas.height = Math.max(1, Math.round(bmp.height * scale));
+        canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height);
+        bmp.close?.();
+      } else {
+        const url = URL.createObjectURL(file);
+        const img = await new Promise((resolve, reject) => {
+          const i = new Image();
+          i.onload = () => resolve(i);
+          i.onerror = reject;
+          i.src = url;
+        });
+        const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+        canvas.width = Math.max(1, Math.round((img.naturalWidth || maxDim) * scale));
+        canvas.height = Math.max(1, Math.round((img.naturalHeight || maxDim) * scale));
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+        URL.revokeObjectURL(url);
+      }
       return await new Promise((resolve) => canvas.toBlob((b) => resolve(b), 'image/webp', 0.72));
     } catch {
       return null;
     }
   }
 
-  async function uploadFileWithXhr(file, targetFolderId, onProgress) {
-    const thumbBlob = await generateClientThumbnailBlob(file);
+  function uploadFileWithXhr(file, targetFolderId, onProgress) {
     return new Promise((resolve, reject) => {
-      const fd = new FormData();
-      fd.append('file', file);
-      if (thumbBlob) fd.append('thumb', thumbBlob, 'thumb.webp');
-      if (targetFolderId) fd.append('folderId', targetFolderId);
-
       const xhr = new XMLHttpRequest();
       xhr.open('POST', `${API_BASE}/api/files/upload`);
       const token = getAuthToken();
       if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+      xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+      xhr.setRequestHeader('X-File-Name', encodeURIComponent(file.name || 'file'));
+      xhr.setRequestHeader('X-File-Mime', file.type || 'application/octet-stream');
+      if (targetFolderId) xhr.setRequestHeader('X-Folder-Id', String(targetFolderId));
 
       xhr.upload.onprogress = (e) => {
         const total = e.lengthComputable && e.total > 0 ? e.total : file.size;
@@ -1120,7 +1124,7 @@
       };
 
       xhr.onerror = () => reject(new Error('Network error while uploading'));
-      xhr.send(fd);
+      xhr.send(file);
     });
   }
 
@@ -1169,6 +1173,14 @@
       });
       if (res?.file?.id && uploadItem.thumbUrl) {
         thumbCache.set(res.file.id, uploadItem.thumbUrl);
+        generateClientThumbnailBlob(file)
+          .then((thumbBlob) => {
+            if (!thumbBlob) return;
+            const fd = new FormData();
+            fd.append('thumb', thumbBlob, 'thumb.webp');
+            return apiFetch(`/api/files/${encodeURIComponent(res.file.id)}/thumb`, { method: 'POST', body: fd });
+          })
+          .catch(() => {});
       } else if (uploadItem.thumbUrl) {
         try { URL.revokeObjectURL(uploadItem.thumbUrl); } catch {}
       }
