@@ -625,6 +625,12 @@
     syncAuthUI();
   }
 
+  function itemsSignature(folders, files) {
+    const fSig = (folders || []).map((f) => `${f.id}:${f.name}:${f.color || ''}:${f.updated_at || ''}`).join('|');
+    const iSig = (files || []).map((f) => `${f.id}:${f.name}:${f.is_starred ? 1 : 0}:${f.updated_at || ''}`).join('|');
+    return `${fSig}::${iSig}`;
+  }
+
   /* -------------------- Items & Rendering -------------------- */
   async function loadItems(forceNetwork = false) {
     if (!state.user) return;
@@ -633,12 +639,14 @@
     const reqQuery = state.searchQuery || '';
     const cacheKey = `${state.user.user_id}:${reqView}:${reqFolderId || 'root'}:${reqQuery}`;
 
+    let renderedSig = '';
     if (!forceNetwork) {
       const cached = await idbGetDecrypted(cacheKey);
       if (cached && state.user && state.view === reqView && (state.folderId || null) === reqFolderId && state.searchQuery === reqQuery) {
         state.folders = cached.folders || [];
         state.files = cached.files || [];
         state.breadcrumbs = cached.breadcrumbs || [];
+        renderedSig = itemsSignature(state.folders, state.files);
         renderBreadcrumbs();
         renderItems();
       }
@@ -660,11 +668,14 @@
     pruneIdbCache();
 
     if (state.view === reqView && (state.folderId || null) === reqFolderId && state.searchQuery === reqQuery) {
+      const nextSig = itemsSignature(payload.folders, payload.files);
       state.folders = payload.folders;
       state.files = payload.files;
       state.breadcrumbs = payload.breadcrumbs;
-      renderBreadcrumbs();
-      renderItems();
+      if (forceNetwork || !renderedSig || nextSig !== renderedSig) {
+        renderBreadcrumbs();
+        renderItems();
+      }
     }
   }
 
@@ -794,18 +805,16 @@
       return copy;
     };
 
-    let cardIdx = 0;
     const folderCards = sortList(state.folders, true).map((f) => {
       const isTrash = state.view === 'trash';
       const canDrag = !isTrash && !isTouchOnly;
       const isSyncing = state.syncingIds.has(f.id);
-      const stagger = Math.min(cardIdx++, 14);
       const colorInfo = resolveFolderColors(f.color);
       const tagBadge = f.color && f.color !== 'orange'
         ? `<span style="width:7px;height:7px;border-radius:50%;background:${colorInfo.bottom};display:inline-block;"></span>`
         : '';
       return `
-        <div class="item-card ${isSyncing ? 'is-syncing' : ''}" style="--stagger:${stagger}" ${canDrag ? 'draggable="true"' : ''} data-drag-type="folder" data-drag-id="${escapeHtml(f.id)}" data-drag-name="${escapeHtml(f.name)}" ${isTrash ? '' : `data-drop-folder="${escapeHtml(f.id)}"`}>
+        <div class="item-card ${isSyncing ? 'is-syncing' : ''}" ${canDrag ? 'draggable="true"' : ''} data-drag-type="folder" data-drag-id="${escapeHtml(f.id)}" data-drag-name="${escapeHtml(f.name)}" ${isTrash ? '' : `data-drop-folder="${escapeHtml(f.id)}"`}>
           ${isSyncing ? '<span class="item-sync-badge" title="Syncing..."><span class="item-sync-spinner"></span></span>' : ''}
           <div class="item-card-row">
             <div class="item-top" data-open-folder="${escapeHtml(f.id)}">
@@ -828,7 +837,6 @@
       const isTrash = state.view === 'trash';
       const canDrag = !isTrash && !isTouchOnly;
       const isSyncing = state.syncingIds.has(f.id);
-      const stagger = Math.min(cardIdx++, 14);
       const cachedThumb = isPreviewableImage(f.mime_type, f.name) ? thumbCache.get(f.id) : '';
       const squircleInner = cachedThumb
         ? `<img class="item-thumb" src="${cachedThumb}" alt="${escapeHtml(f.name)}" loading="lazy" />`
@@ -837,7 +845,7 @@
         ? `data-thumb-id="${escapeHtml(f.id)}"`
         : '';
       return `
-        <div class="item-card ${isSyncing ? 'is-syncing' : ''}" style="--stagger:${stagger}" ${canDrag ? 'draggable="true"' : ''} data-drag-type="file" data-drag-id="${escapeHtml(f.id)}" data-drag-name="${escapeHtml(f.name)}">
+        <div class="item-card ${isSyncing ? 'is-syncing' : ''}" ${canDrag ? 'draggable="true"' : ''} data-drag-type="file" data-drag-id="${escapeHtml(f.id)}" data-drag-name="${escapeHtml(f.name)}">
           ${isSyncing ? '<span class="item-sync-badge" title="Syncing..."><span class="item-sync-spinner"></span></span>' : ''}
           <div class="item-card-row">
             <div class="item-top" data-preview-file="${escapeHtml(f.id)}">

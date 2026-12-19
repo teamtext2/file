@@ -893,21 +893,8 @@ svg { display: block; flex-shrink: 0; }
   to { transform: rotate(360deg); }
 }
 
-@keyframes cardSpringIn {
-  from {
-    opacity: 0;
-    transform: translate3d(0, 12px, 0) scale(0.97);
-  }
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-}
-
 .item-card {
   position: relative;
-  contain: layout style;
-  will-change: transform, opacity;
   background: #ffffff;
   border: 0.5px solid var(--border);
   border-radius: 20px;
@@ -916,13 +903,11 @@ svg { display: block; flex-shrink: 0; }
   flex-direction: column;
   gap: 12px;
   box-shadow: var(--shadow-sm);
-  animation: cardSpringIn 0.28s var(--spring) both;
-  animation-delay: calc(var(--stagger, 0) * 20ms);
-  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s var(--spring), opacity 0.18s ease;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .item-card, .ios-popover, .modal-card { animation: none !important; transition: none !important; }
+  .ios-popover, .modal-card, .ios-context-menu { animation: none !important; transition: none !important; }
   .webgpu-ambient { display: none !important; }
 }
 
@@ -1046,18 +1031,12 @@ svg { display: block; flex-shrink: 0; }
   position: relative;
 }
 
-@keyframes thumbFadeIn {
-  from { opacity: 0; transform: scale(1.04); }
-  to { opacity: 1; transform: none; }
-}
-
 .item-thumb {
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
   border-radius: inherit;
-  animation: thumbFadeIn 0.24s ease;
 }
 
 .item-card.is-uploading {
