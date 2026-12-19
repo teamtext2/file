@@ -663,16 +663,22 @@
 
   function renderBreadcrumbs() {
     const el = $('breadcrumbs');
+    const titleEl = $('topbarTitle');
     if (state.searchQuery) {
+      if (titleEl) titleEl.textContent = 'Search';
       el.innerHTML = `<span class="crumb-btn active">Search: "${escapeHtml(state.searchQuery)}"</span>`;
       return;
     }
     if (state.view !== 'all') {
       const titles = { recent: 'Recent', starred: 'Starred', trash: 'Recently Deleted' };
-      el.innerHTML = `<span class="crumb-btn active">${titles[state.view] || 'Drive'}</span>`;
+      const t = titles[state.view] || 'Drive';
+      if (titleEl) titleEl.textContent = t;
+      el.innerHTML = `<span class="crumb-btn active">${t}</span>`;
       return;
     }
 
+    const lastCrumb = state.breadcrumbs[state.breadcrumbs.length - 1];
+    if (titleEl) titleEl.textContent = lastCrumb ? lastCrumb.name : 'My Drive';
     let html = `<button type="button" class="crumb-btn ${!state.folderId ? 'active' : ''}" data-folder="">My Drive</button>`;
     state.breadcrumbs.forEach((c, idx) => {
       const isLast = idx === state.breadcrumbs.length - 1;

@@ -58,7 +58,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/file.css?v=22" />
+  <link rel="stylesheet" href="css/file.css?v=24" />
   <!-- Google tag (gtag.js) -->
   <script async src="https://www.googletagmanager.com/gtag/js?id=G-JCMEMFLZ14"></script>
   <script>
@@ -172,11 +172,7 @@
           <div class="sidebar-account-divider"></div>
           <div class="storage-box">
             <div class="storage-row">
-              <span>iCloud-style Vault</span>
-              <span id="storageText">0 B / 1.00 GB</span>
-            </div>
-            <div class="storage-bar"><div id="storageFill" class="storage-fill" style="width: 0%"></div></div>
-            <div class="storage-sub" id="fileCountText">0 encrypted files</div>
+              <span>Spac2 Cloud</div>
             <a href="https://spac2.com/acc" class="btn-upgrade-plan">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
               <span>Upgrade Plan</span>
@@ -194,6 +190,7 @@
         </button>
 
         <div class="topbar-brand mobile-only">Spac2 File</div>
+        <div id="topbarTitle" class="topbar-title desktop-only">My Drive</div>
 
         <div class="topbar-actions">
           <button type="button" id="btnSettings" class="ios-icon-btn" title="Settings" aria-label="Settings">
@@ -203,25 +200,26 @@
         </div>
       </header>
 
-      <!-- Search Bar (outside header for clean mobile & iOS layout) -->
-      <div class="search-bar-wrap">
-        <div class="search-box">
-          <svg class="search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          <input type="text" id="searchInput" placeholder="Search" autocomplete="off" />
-          <button type="button" id="btnClearSearch" class="clear-x hidden" aria-label="Clear">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-          </button>
+      <!-- Unified Toolbar (outside header: Search + Breadcrumbs) -->
+      <div class="toolbar-band">
+        <div class="search-bar-wrap">
+          <div class="search-box">
+            <svg class="search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="text" id="searchInput" placeholder="Search" autocomplete="off" />
+            <button type="button" id="btnClearSearch" class="clear-x hidden" aria-label="Clear">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
         </div>
-      </div>
 
-      <!-- Toolbar & Breadcrumbs -->
-      <div class="subbar">
-        <div id="breadcrumbs" class="breadcrumbs"></div>
-        <div class="subbar-actions">
-          <button type="button" id="btnEmptyTrash" class="ios-btn-danger hidden">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
-            <span>Empty Trash</span>
-          </button>
+        <div class="subbar">
+          <div id="breadcrumbs" class="breadcrumbs"></div>
+          <div class="subbar-actions">
+            <button type="button" id="btnEmptyTrash" class="ios-btn-danger hidden">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+              <span>Empty Trash</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -290,7 +288,9 @@
         <p id="shareTargetLabel" class="muted"></p>
         <div class="copy-row">
           <input type="text" id="shareUrlInput" readonly />
-          <button type="button" id="btnCopyShare" class="ios-btn-primary">Copy</button>
+          <button type="button" id="btnCopyShare" class="ios-btn-primary" aria-label="Copy link" title="Copy link">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+          </button>
         </div>
         <p id="shareExpireNote" class="expire-note"></p>
       </div>
@@ -304,7 +304,9 @@
       <div class="modal-head">
         <h3 id="previewTitle">Preview</h3>
         <div class="row-gap">
-          <button type="button" id="btnPreviewDownload" class="ios-btn-primary">Download</button>
+          <button type="button" id="btnPreviewDownload" class="ios-btn-primary" aria-label="Download" title="Download">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          </button>
           <button type="button" class="ios-icon-btn sm" data-close="previewModal" aria-label="Close">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
           </button>
@@ -389,27 +391,49 @@
         <div class="settings-section">
           <div class="settings-label">Appearance</div>
           <div class="settings-seg" id="themeSeg">
-            <button type="button" class="settings-seg-btn active" data-theme-val="light">Light</button>
-            <button type="button" class="settings-seg-btn" data-theme-val="dark">Dark</button>
-            <button type="button" class="settings-seg-btn" data-theme-val="auto">Auto</button>
+            <button type="button" class="settings-seg-btn active" data-theme-val="light" aria-label="Light mode" title="Light">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="22"/><line x1="4.93" y1="4.93" x2="6.34" y2="6.34"/><line x1="17.66" y1="17.66" x2="19.07" y2="19.07"/><line x1="2" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="22" y2="12"/><line x1="4.93" y1="19.07" x2="6.34" y2="17.66"/><line x1="17.66" y1="6.34" x2="19.07" y2="4.93"/></svg>
+            </button>
+            <button type="button" class="settings-seg-btn" data-theme-val="dark" aria-label="Dark mode" title="Dark">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+            </button>
+            <button type="button" class="settings-seg-btn" data-theme-val="auto" aria-label="Auto mode" title="Auto">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3v18"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" fill-opacity="0.22"/></svg>
+            </button>
           </div>
         </div>
 
         <div class="settings-section">
           <div class="settings-label">View Layout</div>
           <div class="settings-seg" id="viewSeg">
-            <button type="button" id="btnViewGrid" class="settings-seg-btn active">Grid</button>
-            <button type="button" id="btnViewList" class="settings-seg-btn">List</button>
+            <button type="button" id="btnViewGrid" class="settings-seg-btn active" aria-label="Grid view" title="Grid">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>
+            </button>
+            <button type="button" id="btnViewList" class="settings-seg-btn" aria-label="List view" title="List">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="9" y1="6" x2="20" y2="6"/><line x1="9" y1="12" x2="20" y2="12"/><line x1="9" y1="18" x2="20" y2="18"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor"/></svg>
+            </button>
           </div>
         </div>
 
         <div class="settings-section">
           <div class="settings-label">Sort Files &amp; Folders</div>
           <div class="settings-sort-grid" id="sortSeg">
-            <button type="button" class="settings-pill active" data-sort-val="name_asc">Name (A → Z)</button>
-            <button type="button" class="settings-pill" data-sort-val="name_desc">Name (Z → A)</button>
-            <button type="button" class="settings-pill" data-sort-val="date_desc">Newest First</button>
-            <button type="button" class="settings-pill" data-sort-val="size_desc">Largest Size</button>
+            <button type="button" class="settings-pill active" data-sort-val="name_asc" title="Name A to Z">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5h10"/><path d="M11 9h7"/><path d="M11 13h4"/><path d="M3 17l3 3 3-3"/><path d="M6 18V4"/></svg>
+              <span>A → Z</span>
+            </button>
+            <button type="button" class="settings-pill" data-sort-val="name_desc" title="Name Z to A">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5h4"/><path d="M11 9h7"/><path d="M11 13h10"/><path d="M3 7l3-3 3 3"/><path d="M6 6v14"/></svg>
+              <span>Z → A</span>
+            </button>
+            <button type="button" class="settings-pill" data-sort-val="date_desc" title="Newest First">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>
+              <span>Newest</span>
+            </button>
+            <button type="button" class="settings-pill" data-sort-val="size_desc" title="Largest Size">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+              <span>Largest</span>
+            </button>
           </div>
         </div>
 
@@ -431,6 +455,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script src="js/file.js?v=21"></script>
+  <script src="js/file.js?v=22"></script>
 </body>
 </html>
