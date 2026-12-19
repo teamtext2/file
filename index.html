@@ -172,7 +172,11 @@
           <div class="sidebar-account-divider"></div>
           <div class="storage-box">
             <div class="storage-row">
-              <span>Spac2 Cloud</div>
+              <span>Spac2 Cloud</span>
+              <span id="storageText">0 B / 1.00 GB</span>
+            </div>
+            <div class="storage-bar"><div id="storageFill" class="storage-fill" style="width: 0%"></div></div>
+            <div class="storage-sub" id="fileCountText">0 encrypted files</div>
             <a href="https://spac2.com/acc" class="btn-upgrade-plan">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
               <span>Upgrade Plan</span>
@@ -452,6 +456,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script src="js/file.js?v=20261219"></script>
+  <script src="js/file.js?v=20261219b"></script>
 </body>
 </html>

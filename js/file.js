@@ -390,15 +390,17 @@
       }
       const usedBytes = Number(data.storage?.usedBytes || 0);
       const quotaBytes = Number(data.storage?.quotaBytes || 1073741824);
-      $('storageText').textContent = `${formatBytes(usedBytes)} / ${formatBytes(quotaBytes)}`;
-      $('fileCountText').textContent = `${data.storage?.fileCount || 0} encrypted files`;
+      if ($('storageText')) $('storageText').textContent = `${formatBytes(usedBytes)} / ${formatBytes(quotaBytes)}`;
+      if ($('fileCountText')) $('fileCountText').textContent = `${data.storage?.fileCount || 0} encrypted files`;
       const pct = Math.min(100, (usedBytes / quotaBytes) * 100);
-      $('storageFill').style.width = `${pct.toFixed(1)}%`;
+      if ($('storageFill')) $('storageFill').style.width = `${pct.toFixed(1)}%`;
 
       const unread = Number(data.unreadNotifications || 0);
       const badge = $('notifBadge');
-      badge.textContent = unread > 9 ? '9+' : String(unread);
-      badge.classList.toggle('hidden', unread === 0);
+      if (badge) {
+        badge.textContent = unread > 9 ? '9+' : String(unread);
+        badge.classList.toggle('hidden', unread === 0);
+      }
 
       syncAuthUI();
       return true;
