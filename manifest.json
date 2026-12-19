@@ -1,5 +1,5 @@
 {
-  "name": "Spac2 File — Cloud Vault",
+  "name": "Spac2 File",
   "short_name": "Spac2 File",
   "description": "Encrypted cloud storage powered by Cloudflare R2 & D1.",
   "start_url": "/",
