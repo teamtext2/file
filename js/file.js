@@ -126,22 +126,37 @@
   ];
   const authBroadcast = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('spac2_auth_sync') : null;
 
+  function isValidTokenString(t) {
+    if (!t) return false;
+    const s = String(t).trim();
+    return Boolean(s && s !== 'null' && s !== 'undefined' && s.length >= 10);
+  }
+
   function getAuthToken() {
     let token = '';
-    for (const k of TOKEN_KEYS) {
-      const v = localStorage.getItem(k);
-      if (v && v.trim()) {
-        token = v.trim();
-        break;
-      }
-    }
-    if (!token && document.cookie) {
+    if (document.cookie) {
       for (const k of TOKEN_KEYS) {
         const re = new RegExp(`(?:^|;\\s*)${k}=([^;]+)`);
         const m = document.cookie.match(re);
         if (m && m[1]) {
-          try { token = decodeURIComponent(m[1]).trim(); } catch { token = m[1].trim(); }
-          if (token) break;
+          let val = m[1].trim();
+          try { val = decodeURIComponent(val).trim(); } catch {}
+          if (isValidTokenString(val)) {
+            token = val;
+            if (localStorage.getItem('auth_token') !== val) {
+              localStorage.setItem('auth_token', val);
+            }
+            break;
+          }
+        }
+      }
+    }
+    if (!token) {
+      for (const k of TOKEN_KEYS) {
+        const v = localStorage.getItem(k);
+        if (isValidTokenString(v)) {
+          token = v.trim();
+          break;
         }
       }
     }
@@ -149,7 +164,7 @@
   }
 
   function setAuthToken(token) {
-    if (!token) return;
+    if (!isValidTokenString(token)) return;
     const clean = String(token).trim();
     localStorage.setItem('auth_token', clean);
     if (location.hostname.endsWith('spac2.com')) {
@@ -158,8 +173,12 @@
     try { authBroadcast?.postMessage({ type: 'login', token: clean }); } catch {}
   }
 
-  function clearAuthToken() {
+  function clearLocalAuthOnly() {
     TOKEN_KEYS.forEach((k) => localStorage.removeItem(k));
+  }
+
+  function clearAuthToken() {
+    clearLocalAuthOnly();
     if (location.hostname.endsWith('spac2.com')) {
       ['auth_token', 'spac2_jwt', 'spac2_token', 'text2_jwt', 'spac2os_token'].forEach((k) => {
         document.cookie = `${k}=; domain=.spac2.com; path=/; max-age=0`;
@@ -260,7 +279,7 @@
     const res = await fetch(`${API_BASE}${path}`, { ...opts, headers });
     const data = await res.json().catch(() => ({}));
     if (res.status === 401) {
-      clearAuthToken();
+      clearLocalAuthOnly();
       resetSessionState();
     }
     if (!res.ok || data.ok === false) {
@@ -335,21 +354,7 @@
 
   /* -------------------- Auth & Profile -------------------- */
   async function loadProfile() {
-    let token = getAuthToken();
-    if (!token) {
-      try {
-        const res = await fetch(`${AUTH_BASE}/api/profile`, { credentials: 'include' });
-        if (res.ok) {
-          const pData = await res.json().catch(() => ({}));
-          if (pData?.token) {
-            setAuthToken(pData.token);
-            token = pData.token;
-          }
-        }
-      } catch {
-        // Ignore cross-origin cookie check failure
-      }
-    }
+    const token = getAuthToken();
     if (!token) {
       state.user = null;
       state.lastToken = '';
@@ -897,7 +902,7 @@
         let data = {};
         try { data = JSON.parse(xhr.responseText || '{}'); } catch {}
         if (xhr.status === 401) {
-          clearAuthToken();
+          clearLocalAuthOnly();
           resetSessionState();
         }
         if (xhr.status >= 200 && xhr.status < 300 && data.ok !== false) {
