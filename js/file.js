@@ -89,6 +89,7 @@
     viewMode: 'grid',
     searchQuery: '',
     user: null,
+    lastToken: '',
     folders: [],
     files: [],
     breadcrumbs: [],
@@ -207,6 +208,12 @@
     if (token) headers.set('Authorization', `Bearer ${token}`);
     const res = await fetch(`${API_BASE}${path}`, { ...opts, headers });
     const data = await res.json().catch(() => ({}));
+    if (res.status === 401) {
+      clearAuthToken();
+      state.user = null;
+      state.lastToken = '';
+      syncAuthUI();
+    }
     if (!res.ok || data.ok === false) {
       throw new Error(data.error || `HTTP ${res.status}`);
     }
@@ -296,11 +303,13 @@
     }
     if (!token) {
       state.user = null;
+      state.lastToken = '';
       syncAuthUI();
       return false;
     }
 
     try {
+      state.lastToken = token;
       const data = await apiFetch('/api/me');
       state.user = data.user;
       $('storageText').textContent = formatBytes(data.storage?.usedBytes || 0);
@@ -317,6 +326,7 @@
       return true;
     } catch {
       state.user = null;
+      state.lastToken = '';
       syncAuthUI();
       return false;
     }
@@ -948,6 +958,9 @@
       e.stopPropagation();
       clearAuthToken();
       state.user = null;
+      state.lastToken = '';
+      state.folders = [];
+      state.files = [];
       syncAuthUI();
       showToast('Signed out');
     };
@@ -1231,18 +1244,33 @@
     });
 
     const syncSharedSession = async () => {
-      const hasToken = Boolean(getAuthToken());
-      if (hasToken && !state.user) {
+      const currentToken = getAuthToken();
+      if (currentToken && currentToken !== state.lastToken) {
         const ok = await loadProfile();
         if (ok) await loadItems();
-      } else if (!hasToken && state.user) {
+      } else if (!currentToken && (state.user || state.lastToken)) {
         state.user = null;
+        state.lastToken = '';
+        state.folders = [];
+        state.files = [];
         syncAuthUI();
       }
     };
 
     window.addEventListener('focus', () => { syncSharedSession(); });
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) syncSharedSession();
+    });
     window.addEventListener('storage', () => { syncSharedSession(); });
+
+    window.addEventListener('message', (e) => {
+      if (e.origin !== 'https://spac2.com' && e.origin !== 'https://sever.spac2.com') return;
+      const msg = e.data;
+      if (msg && msg.type === 'spac2_auth' && typeof msg.token === 'string' && msg.token.trim()) {
+        setAuthToken(msg.token.trim());
+        syncSharedSession();
+      }
+    });
   }
 
   async function init() {
