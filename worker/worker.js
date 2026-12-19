@@ -1306,6 +1306,41 @@ export default {
         );
       }
 
+      // POST /api/files/:id/thumb (Save encrypted lightweight thumbnail for an existing image)
+      if (path.startsWith("/api/files/") && path.endsWith("/thumb") && method === "POST") {
+        const id = decodeURIComponent(path.slice("/api/files/".length, -"/thumb".length));
+        const existing = await env.DB.prepare("SELECT id, thumb_r2_key FROM file_items WHERE id = ? AND user_id = ?")
+          .bind(id, uid)
+          .first();
+        if (!existing) return errRes(request, 404, "File not found");
+
+        const form = await request.formData();
+        const thumbFile = form.get("thumb");
+        if (!thumbFile || typeof thumbFile === "string" || typeof thumbFile.arrayBuffer !== "function") {
+          return errRes(request, 400, "Missing thumb");
+        }
+        if (thumbFile.size <= 0 || thumbFile.size > 131072) {
+          return errRes(request, 413, "Thumbnail too large");
+        }
+
+        const thumbBuf = await thumbFile.arrayBuffer();
+        const thumbEnc = await encryptFileForR2(env, uid, `${id}:thumb`, thumbBuf);
+        const thumbR2Key = `vault/${uid}/${id}.thumb.enc`;
+
+        await env.FILE_BUCKET.put(thumbR2Key, thumbEnc.ciphertext, {
+          httpMetadata: { contentType: "application/octet-stream" },
+          customMetadata: { encrypted: "aes-256-gcm", kind: "thumb", userId: String(uid) },
+        });
+
+        await env.DB.prepare(
+          "UPDATE file_items SET thumb_r2_key = ?, thumb_wrapped_dek = ?, thumb_dek_iv = ?, thumb_iv = ? WHERE id = ? AND user_id = ?"
+        )
+          .bind(thumbR2Key, thumbEnc.wrappedDek, thumbEnc.dekIv, thumbEnc.fileIv, id, uid)
+          .run();
+
+        return jsonRes(request, { ok: true });
+      }
+
       // GET /api/files/:id/download
       if (path.startsWith("/api/files/") && path.endsWith("/download") && method === "GET") {
         const id = decodeURIComponent(path.slice("/api/files/".length, -"/download".length));

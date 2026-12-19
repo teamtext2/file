@@ -1620,6 +1620,20 @@
       const blob = await res.blob();
       activePreviewBlobUrl = URL.createObjectURL(blob);
       body.innerHTML = `<img src="${activePreviewBlobUrl}" alt="${escapeHtml(file.name)}" />`;
+      if (!state.shareMode && !thumbCache.has(file.id)) {
+        generateClientThumbnailBlob(new File([blob], file.name, { type: blob.type || mime || 'image/png' }))
+          .then((thumbBlob) => {
+            if (!thumbBlob) return;
+            const thumbUrl = URL.createObjectURL(thumbBlob);
+            thumbCache.set(file.id, thumbUrl);
+            const target = document.querySelector(`[data-thumb-id="${CSS.escape(file.id)}"]`);
+            if (target) target.innerHTML = `<img class="item-thumb" src="${thumbUrl}" alt="" loading="lazy" />`;
+            const fd = new FormData();
+            fd.append('thumb', thumbBlob, 'thumb.webp');
+            return apiFetch(`/api/files/${encodeURIComponent(file.id)}/thumb`, { method: 'POST', body: fd });
+          })
+          .catch(() => {});
+      }
     } else if (mime.startsWith('video/') || /\.(mp4|webm|mov|m4v|mkv|ogv)$/i.test(lowerName)) {
       const blob = await res.blob();
       activePreviewBlobUrl = URL.createObjectURL(blob);
@@ -2615,16 +2629,17 @@
     function openStageContextMenu(clientX, clientY) {
       const menu = $('itemContextMenu');
       const sorts = [
-        { key: 'name_asc', label: 'Sort: Name (A → Z)' },
-        { key: 'name_desc', label: 'Sort: Name (Z → A)' },
-        { key: 'date_desc', label: 'Sort: Newest First' },
-        { key: 'size_desc', label: 'Sort: Largest Size' },
+        { key: 'name_asc', label: 'Name (A → Z)', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5h10"/><path d="M11 9h7"/><path d="M11 13h4"/><path d="M3 17l3 3 3-3"/><path d="M6 18V4"/></svg>' },
+        { key: 'name_desc', label: 'Name (Z → A)', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5h4"/><path d="M11 9h7"/><path d="M11 13h10"/><path d="M3 7l3-3 3 3"/><path d="M6 6v14"/></svg>' },
+        { key: 'date_desc', label: 'Newest First', icon: SVG.clock },
+        { key: 'size_desc', label: 'Largest Size', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>' },
       ];
 
       const sortItems = sorts
         .map(
           (s) => `
           <button type="button" class="ctx-item" data-stage-sort="${s.key}">
+            ${s.icon}
             <span>${s.label}</span>
             <span class="ctx-item-check">${state.sortBy === s.key ? '✓' : ''}</span>
           </button>`
@@ -2641,11 +2656,11 @@
           </button>
           <button type="button" class="ctx-quick-tile" data-stage-act="upload-file">
             <span class="ctx-quick-ico">${SVG.uploadFile}</span>
-            <span>Upload File</span>
+            <span>Add Files</span>
           </button>
           <button type="button" class="ctx-quick-tile" data-stage-act="upload-folder">
             <span class="ctx-quick-ico">${SVG.uploadFolder}</span>
-            <span>Upload Folder</span>
+            <span>Add Folder</span>
           </button>
         </div>
         <div class="ctx-group">${sortItems}</div>

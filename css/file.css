@@ -1342,18 +1342,18 @@ html[data-theme="dark"] .selection-bar {
 .ios-context-menu {
   position: fixed;
   z-index: 120;
-  min-width: 210px;
-  max-width: 248px;
+  min-width: 248px;
+  max-width: 276px;
   background: rgba(242, 242, 247, 0.94);
   backdrop-filter: blur(32px) saturate(190%);
   -webkit-backdrop-filter: blur(32px) saturate(190%);
   border: 0.5px solid var(--border-strong);
-  border-radius: 18px;
-  padding: 6px;
+  border-radius: 20px;
+  padding: 8px;
   box-shadow: var(--shadow-lg);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 7px;
   animation: iosSheetIn 0.2s var(--spring);
 }
 
@@ -1384,31 +1384,35 @@ html[data-theme="dark"] .selection-bar {
 }
 
 .ctx-quick-tile {
-  background: rgba(255, 255, 255, 0.95);
+  background: rgba(255, 255, 255, 0.96);
   border: 0.5px solid var(--border);
-  border-radius: 13px;
-  padding: 9px 4px;
+  border-radius: 14px;
+  padding: 10px 4px;
+  min-height: 70px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
+  justify-content: center;
+  gap: 6px;
   cursor: pointer;
   color: var(--text);
   font-family: inherit;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
   transition: transform 0.15s var(--spring), background 0.15s ease;
 }
 
 .ctx-quick-tile:hover { background: #ffffff; }
-.ctx-quick-tile:active { transform: scale(0.93); background: rgba(255, 255, 255, 0.75); }
+.ctx-quick-tile:active { transform: scale(0.93); background: rgba(255, 255, 255, 0.78); }
 
 .ctx-quick-ico {
-  width: 30px;
-  height: 30px;
-  border-radius: 10px;
-  background: rgba(252, 132, 36, 0.13);
+  width: 32px;
+  height: 32px;
+  border-radius: 11px;
+  background: linear-gradient(180deg, rgba(255, 150, 64, 0.18), rgba(252, 123, 22, 0.12));
   color: #e86f0c;
   display: inline-flex;
   align-items: center;
