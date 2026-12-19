@@ -86,8 +86,9 @@
   const state = {
     view: 'all',
     folderId: null,
-    viewMode: 'grid',
-    sortBy: 'name_asc',
+    viewMode: localStorage.getItem('spac2_view_mode') || 'grid',
+    sortBy: localStorage.getItem('spac2_sort_by') || 'name_asc',
+    theme: localStorage.getItem('spac2_theme') || 'light',
     searchQuery: '',
     user: null,
     lastToken: '',
@@ -1429,6 +1430,7 @@
 
     $('btnViewGrid').onclick = () => {
       state.viewMode = 'grid';
+      localStorage.setItem('spac2_view_mode', 'grid');
       $('btnViewGrid').classList.add('active');
       $('btnViewList').classList.remove('active');
       renderItems();
@@ -1436,10 +1438,62 @@
 
     $('btnViewList').onclick = () => {
       state.viewMode = 'list';
+      localStorage.setItem('spac2_view_mode', 'list');
       $('btnViewList').classList.add('active');
       $('btnViewGrid').classList.remove('active');
       renderItems();
     };
+
+    const applyTheme = (mode) => {
+      state.theme = mode;
+      localStorage.setItem('spac2_theme', mode);
+      const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      const effective = mode === 'auto' ? (prefersDark ? 'dark' : 'light') : mode;
+      document.documentElement.setAttribute('data-theme', effective);
+      const metaTheme = document.querySelector('meta[name="theme-color"]');
+      if (metaTheme) metaTheme.setAttribute('content', effective === 'dark' ? '#1c1c1e' : '#fc8424');
+      document.querySelectorAll('#themeSeg .settings-seg-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.themeVal === mode);
+      });
+    };
+
+    const syncSettingsUI = () => {
+      $('btnViewGrid').classList.toggle('active', state.viewMode === 'grid');
+      $('btnViewList').classList.toggle('active', state.viewMode === 'list');
+      document.querySelectorAll('#sortSeg .settings-pill').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.sortVal === state.sortBy);
+      });
+      applyTheme(state.theme);
+    };
+
+    syncSettingsUI();
+
+    $('btnSettings').onclick = (e) => {
+      e.stopPropagation();
+      syncSettingsUI();
+      $('settingsModal').classList.remove('hidden');
+      loadNotifications().catch(() => {});
+    };
+
+    $('themeSeg').onclick = (e) => {
+      const btn = e.target.closest('[data-theme-val]');
+      if (btn) applyTheme(btn.dataset.themeVal);
+    };
+
+    $('sortSeg').onclick = (e) => {
+      const btn = e.target.closest('[data-sort-val]');
+      if (!btn) return;
+      state.sortBy = btn.dataset.sortVal;
+      localStorage.setItem('spac2_sort_by', state.sortBy);
+      syncSettingsUI();
+      renderItems();
+    };
+
+    if (window.matchMedia) {
+      window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+        if (state.theme === 'auto') applyTheme('auto');
+      });
+    }
 
     let searchTimer = null;
     $('searchInput').oninput = () => {
@@ -1457,15 +1511,6 @@
       $('btnClearSearch').classList.add('hidden');
       state.searchQuery = '';
       loadItems().catch((err) => showToast(err.message));
-    };
-
-    $('btnNotif').onclick = async (e) => {
-      e.stopPropagation();
-      const panel = $('notifPanel');
-      panel.classList.toggle('hidden');
-      if (!panel.classList.contains('hidden')) {
-        await loadNotifications().catch(() => {});
-      }
     };
 
     $('btnReadAllNotif').onclick = async () => {
@@ -2281,7 +2326,6 @@
 
     document.addEventListener('click', () => {
       $('newDropdown').classList.add('hidden');
-      $('notifPanel').classList.add('hidden');
       closeItemContextMenu();
     });
 
@@ -2352,7 +2396,7 @@
       window.addEventListener('resize', resize, { passive: true });
 
       const shaderCode = `
-        struct Uniforms { time: f32, aspect: f32, _p1: f32, _p2: f32 };
+        struct Uniforms { time: f32, aspect: f32, isDark: f32, _p2: f32 };
         @group(0) @binding(0) var<uniform> u: Uniforms;
 
         struct VsOut { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32> };
@@ -2371,10 +2415,12 @@
           let c2 = vec2<f32>(-0.34 * cos(t * 0.7), -0.26 * sin(t * 0.9));
           let g1 = exp(-dot(p - c1, p - c1) * 3.2);
           let g2 = exp(-dot(p - c2, p - c2) * 3.6);
-          let base = vec3<f32>(0.949, 0.949, 0.969);
+          let lightBase = vec3<f32>(0.949, 0.949, 0.969);
+          let darkBase = vec3<f32>(0.047, 0.047, 0.059);
+          let base = mix(lightBase, darkBase, u.isDark);
           let warm = vec3<f32>(0.988, 0.518, 0.141);
-          let cool = vec3<f32>(0.88, 0.91, 0.98);
-          let col = mix(base, warm, g1 * 0.11) + (cool - base) * (g2 * 0.14);
+          let cool = mix(vec3<f32>(0.88, 0.91, 0.98), vec3<f32>(0.12, 0.14, 0.22), u.isDark);
+          let col = mix(base, warm, g1 * mix(0.11, 0.14, u.isDark)) + (cool - base) * (g2 * 0.16);
           return vec4<f32>(col, 1.0);
         }
       `;
@@ -2404,7 +2450,8 @@
         }
         const t = (now - start) * 0.001;
         const aspect = canvas.width / Math.max(1, canvas.height);
-        device.queue.writeBuffer(uniformBuffer, 0, new Float32Array([t, aspect, 0, 0]));
+        const isDark = document.documentElement.getAttribute('data-theme') === 'dark' ? 1.0 : 0.0;
+        device.queue.writeBuffer(uniformBuffer, 0, new Float32Array([t, aspect, isDark, 0]));
         const encoder = device.createCommandEncoder();
         const pass = encoder.beginRenderPass({
           colorAttachments: [{

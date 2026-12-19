@@ -58,7 +58,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/file.css?v=21" />
+  <link rel="stylesheet" href="css/file.css?v=22" />
   <!-- Google tag (gtag.js) -->
   <script async src="https://www.googletagmanager.com/gtag/js?id=G-JCMEMFLZ14"></script>
   <script>
@@ -196,29 +196,10 @@
         <div class="topbar-brand mobile-only">Spac2 File</div>
 
         <div class="topbar-actions">
-          <div class="ios-segmented" role="group" aria-label="View mode">
-            <button type="button" id="btnViewGrid" class="seg-btn active" title="Grid View" aria-label="Grid View">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>
-            </button>
-            <button type="button" id="btnViewList" class="seg-btn" title="List View" aria-label="List View">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="9" y1="6" x2="20" y2="6"/><line x1="9" y1="12" x2="20" y2="12"/><line x1="9" y1="18" x2="20" y2="18"/><circle cx="4.5" cy="6" r="1.2"/><circle cx="4.5" cy="12" r="1.2"/><circle cx="4.5" cy="18" r="1.2"/></svg>
-            </button>
-          </div>
-
-          <!-- Notification Bell -->
-          <div class="notif-wrap">
-            <button type="button" id="btnNotif" class="ios-icon-btn" title="Notifications" aria-label="Notifications">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-              <span id="notifBadge" class="notif-badge hidden">0</span>
-            </button>
-            <div id="notifPanel" class="notif-panel hidden">
-              <div class="notif-head">
-                <strong>Notifications</strong>
-                <button type="button" id="btnReadAllNotif" class="text-btn">Mark all read</button>
-              </div>
-              <div id="notifList" class="notif-list"></div>
-            </div>
-          </div>
+          <button type="button" id="btnSettings" class="ios-icon-btn" title="Settings" aria-label="Settings">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <span id="notifBadge" class="notif-badge hidden">0</span>
+          </button>
         </div>
       </header>
 
@@ -394,6 +375,55 @@
   <div id="ctxBackdrop" class="ctx-backdrop hidden"></div>
   <div id="itemContextMenu" class="ios-context-menu hidden" role="menu"></div>
 
+  <!-- Settings iOS Sheet -->
+  <div id="settingsModal" class="modal-backdrop hidden">
+    <div class="modal-card ios-sheet">
+      <div class="sheet-handle"></div>
+      <div class="modal-head">
+        <h3>Settings</h3>
+        <button type="button" class="ios-icon-btn sm" data-close="settingsModal" aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="modal-body settings-body">
+        <div class="settings-section">
+          <div class="settings-label">Appearance</div>
+          <div class="settings-seg" id="themeSeg">
+            <button type="button" class="settings-seg-btn active" data-theme-val="light">Light</button>
+            <button type="button" class="settings-seg-btn" data-theme-val="dark">Dark</button>
+            <button type="button" class="settings-seg-btn" data-theme-val="auto">Auto</button>
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <div class="settings-label">View Layout</div>
+          <div class="settings-seg" id="viewSeg">
+            <button type="button" id="btnViewGrid" class="settings-seg-btn active">Grid</button>
+            <button type="button" id="btnViewList" class="settings-seg-btn">List</button>
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <div class="settings-label">Sort Files &amp; Folders</div>
+          <div class="settings-sort-grid" id="sortSeg">
+            <button type="button" class="settings-pill active" data-sort-val="name_asc">Name (A → Z)</button>
+            <button type="button" class="settings-pill" data-sort-val="name_desc">Name (Z → A)</button>
+            <button type="button" class="settings-pill" data-sort-val="date_desc">Newest First</button>
+            <button type="button" class="settings-pill" data-sort-val="size_desc">Largest Size</button>
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <div class="settings-notif-head">
+            <span class="settings-label">Notifications</span>
+            <button type="button" id="btnReadAllNotif" class="text-btn">Mark all read</button>
+          </div>
+          <div id="notifList" class="notif-list settings-notif-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Mobile Floating + Action Button -->
   <button type="button" id="mobileFabNew" class="mobile-fab mobile-only" aria-label="New or Upload">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
@@ -401,6 +431,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script src="js/file.js?v=20"></script>
+  <script src="js/file.js?v=21"></script>
 </body>
 </html>
