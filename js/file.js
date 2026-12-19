@@ -818,14 +818,14 @@
       thumbInFlight.add(id);
       const url = state.shareMode
         ? (state.shareMode.targetType === 'file'
-          ? `${API_BASE}/api/shares/${encodeURIComponent(state.shareMode.token)}/download?inline=1`
-          : `${API_BASE}/api/shares/${encodeURIComponent(state.shareMode.token)}/download?fileId=${encodeURIComponent(id)}&inline=1`)
-        : `${API_BASE}/api/files/${encodeURIComponent(id)}/download?inline=1`;
+          ? `${API_BASE}/api/shares/${encodeURIComponent(state.shareMode.token)}/download?thumb=1`
+          : `${API_BASE}/api/shares/${encodeURIComponent(state.shareMode.token)}/download?fileId=${encodeURIComponent(id)}&thumb=1`)
+        : `${API_BASE}/api/files/${encodeURIComponent(id)}/download?thumb=1`;
       const headers = state.shareMode ? {} : { Authorization: `Bearer ${token}` };
       fetch(url, { headers })
-        .then((res) => (res.ok ? res.blob() : null))
+        .then((res) => (res.status === 200 ? res.blob() : null))
         .then((blob) => {
-          if (!blob) return;
+          if (!blob || !blob.size) return;
           const bUrl = URL.createObjectURL(blob);
           thumbCache.set(id, bUrl);
           const target = document.querySelector(`[data-thumb-id="${CSS.escape(id)}"]`);
@@ -1060,10 +1060,38 @@
     }
   }
 
-  function uploadFileWithXhr(file, targetFolderId, onProgress) {
+  async function generateClientThumbnailBlob(file) {
+    if (!isPreviewableImage(file.type, file.name)) return null;
+    try {
+      const url = URL.createObjectURL(file);
+      const img = await new Promise((resolve, reject) => {
+        const i = new Image();
+        i.onload = () => resolve(i);
+        i.onerror = reject;
+        i.src = url;
+      });
+      const maxDim = 160;
+      const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+      const w = Math.max(1, Math.round((img.naturalWidth || maxDim) * scale));
+      const h = Math.max(1, Math.round((img.naturalHeight || maxDim) * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, w, h);
+      URL.revokeObjectURL(url);
+      return await new Promise((resolve) => canvas.toBlob((b) => resolve(b), 'image/webp', 0.72));
+    } catch {
+      return null;
+    }
+  }
+
+  async function uploadFileWithXhr(file, targetFolderId, onProgress) {
+    const thumbBlob = await generateClientThumbnailBlob(file);
     return new Promise((resolve, reject) => {
       const fd = new FormData();
       fd.append('file', file);
+      if (thumbBlob) fd.append('thumb', thumbBlob, 'thumb.webp');
       if (targetFolderId) fd.append('folderId', targetFolderId);
 
       const xhr = new XMLHttpRequest();
@@ -1757,7 +1785,6 @@
       e.stopPropagation();
       syncSettingsUI();
       $('settingsModal').classList.remove('hidden');
-      loadNotifications().catch(() => {});
     };
 
     $('themeSeg').onclick = (e) => {
@@ -1798,11 +1825,12 @@
       loadItems().catch((err) => showToast(err.message));
     };
 
-    $('btnReadAllNotif').onclick = async () => {
-      await apiFetch('/api/notifications/read', { method: 'POST' });
-      $('notifBadge').classList.add('hidden');
-      await loadNotifications();
-    };
+    if ($('btnReadAllNotif')) {
+      $('btnReadAllNotif').onclick = async () => {
+        await apiFetch('/api/notifications/read', { method: 'POST' });
+        if ($('notifBadge')) $('notifBadge').classList.add('hidden');
+      };
+    }
 
     const openUserTarget = () => {
       window.location.href = getAccountPortalUrl();

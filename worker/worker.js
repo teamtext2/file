@@ -51,6 +51,10 @@ async function ensureSchema(env) {
         dek_iv TEXT NOT NULL,
         file_iv TEXT NOT NULL,
         sha256_plain TEXT NOT NULL,
+        thumb_r2_key TEXT DEFAULT NULL,
+        thumb_wrapped_dek TEXT DEFAULT NULL,
+        thumb_dek_iv TEXT DEFAULT NULL,
+        thumb_iv TEXT DEFAULT NULL,
         is_starred INTEGER NOT NULL DEFAULT 0,
         is_trashed INTEGER NOT NULL DEFAULT 0,
         created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
@@ -83,9 +87,13 @@ async function ensureSchema(env) {
       env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_file_notifications_user ON file_notifications(user_id, is_read, created_at)`),
     ])
       .then(() =>
-        env.DB.prepare("ALTER TABLE file_folders ADD COLUMN color TEXT NOT NULL DEFAULT 'orange'")
-          .run()
-          .catch(() => {})
+        Promise.allSettled([
+          env.DB.prepare("ALTER TABLE file_folders ADD COLUMN color TEXT NOT NULL DEFAULT 'orange'").run(),
+          env.DB.prepare("ALTER TABLE file_items ADD COLUMN thumb_r2_key TEXT DEFAULT NULL").run(),
+          env.DB.prepare("ALTER TABLE file_items ADD COLUMN thumb_wrapped_dek TEXT DEFAULT NULL").run(),
+          env.DB.prepare("ALTER TABLE file_items ADD COLUMN thumb_dek_iv TEXT DEFAULT NULL").run(),
+          env.DB.prepare("ALTER TABLE file_items ADD COLUMN thumb_iv TEXT DEFAULT NULL").run(),
+        ])
       )
       .catch((err) => {
       schemaInitPromise = null;
@@ -422,6 +430,35 @@ async function decryptFileFromR2(env, fileRow) {
   );
 }
 
+async function serveThumbnailResponse(request, env, fileRow) {
+  if (!fileRow.thumb_r2_key || !fileRow.thumb_wrapped_dek || !fileRow.thumb_dek_iv || !fileRow.thumb_iv) {
+    return new Response(null, { status: 204, headers: getCorsHeaders(request) });
+  }
+  const obj = await env.FILE_BUCKET.get(fileRow.thumb_r2_key);
+  if (!obj) return new Response(null, { status: 204, headers: getCorsHeaders(request) });
+
+  const kek = await getOrCreateUserKek(env, fileRow.user_id);
+  const aad = enc.encode(`${fileRow.user_id}:${fileRow.id}:thumb`);
+  const dekRaw = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: fromB64Url(fileRow.thumb_dek_iv), additionalData: aad },
+    kek,
+    fromB64Url(fileRow.thumb_wrapped_dek)
+  );
+  const dekKey = await crypto.subtle.importKey("raw", dekRaw, { name: "AES-GCM" }, false, ["decrypt"]);
+  const plain = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: fromB64Url(fileRow.thumb_iv), additionalData: aad },
+    dekKey,
+    await obj.arrayBuffer()
+  );
+
+  const headers = getCorsHeaders(request);
+  headers.set("Content-Type", "image/webp");
+  headers.set("Content-Security-Policy", "default-src 'none'; sandbox");
+  headers.set("X-Robots-Tag", "noindex, nofollow");
+  headers.set("Cache-Control", "private, max-age=86400");
+  return new Response(plain, { status: 200, headers });
+}
+
 /* -------------------- Notifications & Helpers -------------------- */
 async function addNotification(env, userId, title, message, type = "info") {
   try {
@@ -496,13 +533,13 @@ async function deleteFolderRecursive(env, userId, folderId) {
   }
 
   const files = await env.DB.prepare(
-    "SELECT id, r2_key FROM file_items WHERE user_id = ? AND folder_id = ?"
+    "SELECT id, r2_key, thumb_r2_key FROM file_items WHERE user_id = ? AND folder_id = ?"
   )
     .bind(userId, folderId)
     .all();
 
   const fileRows = files.results || [];
-  const keys = fileRows.map((f) => f.r2_key).filter(Boolean);
+  const keys = fileRows.flatMap((f) => [f.r2_key, f.thumb_r2_key]).filter(Boolean);
   if (keys.length) {
     await deleteR2KeysInBatches(env, keys);
   }
@@ -827,6 +864,9 @@ export default {
           }
 
           if (!fileRow) return errRes(request, 404, "Shared file not found");
+          if (url.searchParams.get("thumb") === "1") {
+            return serveThumbnailResponse(request, env, fileRow);
+          }
           const plain = await decryptFileFromR2(env, fileRow);
           if (!plain) return errRes(request, 404, "Encrypted object missing in R2");
 
@@ -1191,12 +1231,31 @@ export default {
           customMetadata: { encrypted: "aes-256-gcm", userId: String(uid) },
         });
 
+        let thumbR2Key = null;
+        let thumbWrappedDek = null;
+        let thumbDekIv = null;
+        let thumbIv = null;
+        const thumbFile = form.get("thumb");
+        if (thumbFile && typeof thumbFile !== "string" && typeof thumbFile.arrayBuffer === "function" && thumbFile.size > 0 && thumbFile.size <= 131072) {
+          const thumbBuf = await thumbFile.arrayBuffer();
+          const thumbEnc = await encryptFileForR2(env, uid, `${fileId}:thumb`, thumbBuf);
+          thumbR2Key = `vault/${uid}/${fileId}.thumb.enc`;
+          thumbWrappedDek = thumbEnc.wrappedDek;
+          thumbDekIv = thumbEnc.dekIv;
+          thumbIv = thumbEnc.fileIv;
+          await env.FILE_BUCKET.put(thumbR2Key, thumbEnc.ciphertext, {
+            httpMetadata: { contentType: "application/octet-stream" },
+            customMetadata: { encrypted: "aes-256-gcm", kind: "thumb", userId: String(uid) },
+          });
+        }
+
         try {
           await env.DB.prepare(
             `INSERT INTO file_items (
               id, user_id, folder_id, name, mime_type, size_bytes, encrypted_size_bytes,
-              r2_key, wrapped_dek, dek_iv, file_iv, sha256_plain
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+              r2_key, wrapped_dek, dek_iv, file_iv, sha256_plain,
+              thumb_r2_key, thumb_wrapped_dek, thumb_dek_iv, thumb_iv
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
           )
             .bind(
               fileId,
@@ -1210,11 +1269,15 @@ export default {
               encResult.wrappedDek,
               encResult.dekIv,
               encResult.fileIv,
-              encResult.sha256Plain
+              encResult.sha256Plain,
+              thumbR2Key,
+              thumbWrappedDek,
+              thumbDekIv,
+              thumbIv
             )
             .run();
         } catch (dbErr) {
-          await env.FILE_BUCKET.delete(r2Key).catch(() => {});
+          await deleteR2KeysInBatches(env, [r2Key, thumbR2Key]).catch(() => {});
           throw dbErr;
         }
 
@@ -1251,6 +1314,10 @@ export default {
           .first();
         if (!fileRow) return errRes(request, 404, "File not found");
 
+        if (url.searchParams.get("thumb") === "1") {
+          return serveThumbnailResponse(request, env, fileRow);
+        }
+
         const plain = await decryptFileFromR2(env, fileRow);
         if (!plain) return errRes(request, 404, "Encrypted object missing in R2");
 
@@ -1284,14 +1351,12 @@ export default {
       // DELETE /api/files/:id
       if (path.startsWith("/api/files/") && method === "DELETE") {
         const id = decodeURIComponent(path.slice("/api/files/".length));
-        const existing = await env.DB.prepare("SELECT id, name, r2_key FROM file_items WHERE id = ? AND user_id = ?")
+        const existing = await env.DB.prepare("SELECT id, name, r2_key, thumb_r2_key FROM file_items WHERE id = ? AND user_id = ?")
           .bind(id, uid)
           .first();
         if (!existing) return errRes(request, 404, "File not found");
 
-        if (existing.r2_key) {
-          await env.FILE_BUCKET.delete(existing.r2_key);
-        }
+        await deleteR2KeysInBatches(env, [existing.r2_key, existing.thumb_r2_key]);
         await env.DB.prepare("DELETE FROM file_shares WHERE user_id = ? AND target_type = 'file' AND target_id = ?")
           .bind(uid, id)
           .run();
@@ -1314,13 +1379,13 @@ export default {
         }
 
         const trashedFiles = await env.DB.prepare(
-          "SELECT id, r2_key FROM file_items WHERE user_id = ? AND is_trashed = 1"
+          "SELECT id, r2_key, thumb_r2_key FROM file_items WHERE user_id = ? AND is_trashed = 1"
         )
           .bind(uid)
           .all();
 
         const fileRows = trashedFiles.results || [];
-        const keys = fileRows.map((f) => f.r2_key).filter(Boolean);
+        const keys = fileRows.flatMap((f) => [f.r2_key, f.thumb_r2_key]).filter(Boolean);
         if (keys.length) {
           await deleteR2KeysInBatches(env, keys);
         }
