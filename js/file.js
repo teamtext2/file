@@ -97,7 +97,18 @@
     previewFileId: null,
     dragItem: null,
     syncingIds: new Set(),
+    uploadingItems: [],
   };
+  const thumbCache = new Map();
+  const thumbInFlight = new Set();
+
+  function clearThumbCache() {
+    for (const url of thumbCache.values()) {
+      try { URL.revokeObjectURL(url); } catch {}
+    }
+    thumbCache.clear();
+    thumbInFlight.clear();
+  }
 
   const $ = (id) => document.getElementById(id);
 
@@ -599,7 +610,9 @@
     state.folders = [];
     state.files = [];
     state.breadcrumbs = [];
+    state.uploadingItems = [];
     state.syncingIds.clear();
+    clearThumbCache();
     clearIdbCache();
     syncAuthUI();
   }
@@ -667,20 +680,89 @@
     el.innerHTML = html;
   }
 
+  function isPreviewableImage(mimeType, fileName) {
+    const m = String(mimeType || '').toLowerCase();
+    const n = String(fileName || '').toLowerCase();
+    if (m === 'image/svg+xml' || n.endsWith('.svg')) return false;
+    return m.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(n);
+  }
+
+  function hydrateImageThumbnails() {
+    const token = getAuthToken();
+    if (!token || !state.user) return;
+    document.querySelectorAll('[data-thumb-id]').forEach((el) => {
+      const id = el.dataset.thumbId;
+      if (!id || thumbCache.has(id) || thumbInFlight.has(id)) return;
+      thumbInFlight.add(id);
+      fetch(`${API_BASE}/api/files/${encodeURIComponent(id)}/download?inline=1`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+        .then((res) => (res.ok ? res.blob() : null))
+        .then((blob) => {
+          if (!blob || !state.user) return;
+          const url = URL.createObjectURL(blob);
+          thumbCache.set(id, url);
+          const target = document.querySelector(`[data-thumb-id="${CSS.escape(id)}"]`);
+          if (target) {
+            target.innerHTML = `<img class="item-thumb" src="${url}" alt="" loading="lazy" />`;
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          thumbInFlight.delete(id);
+        });
+    });
+  }
+
   function renderItems() {
     const container = $('itemsContainer');
     container.className = state.viewMode === 'list' ? 'items-list' : 'items-grid';
 
-    const hasItems = state.folders.length > 0 || state.files.length > 0;
+    const hasItems = state.uploadingItems.length > 0 || state.folders.length > 0 || state.files.length > 0;
     const emptyTrashBtn = $('btnEmptyTrash');
     if (emptyTrashBtn) {
-      emptyTrashBtn.classList.toggle('hidden', !(state.view === 'trash' && hasItems));
+      emptyTrashBtn.classList.toggle('hidden', !(state.view === 'trash' && (state.folders.length > 0 || state.files.length > 0)));
     }
     $('emptyState').classList.toggle('hidden', hasItems);
     if (!hasItems) {
       container.innerHTML = '';
       return;
     }
+
+    const uploadingCards = state.uploadingItems.map((u) => {
+      const meta = fileTypeMeta(u.mimeType, u.name);
+      const r = 14;
+      const circ = 2 * Math.PI * r;
+      const pct = Math.max(0, Math.min(100, u.percent || 0));
+      const offset = circ - (pct / 100) * circ;
+      const thumbHtml = u.thumbUrl
+        ? `<img class="item-thumb" src="${u.thumbUrl}" alt="${escapeHtml(u.name)}" />`
+        : meta.svg;
+      const statusLabel = pct >= 100
+        ? `Encrypting... (${formatBytes(u.totalBytes)})`
+        : `${formatBytes(u.loadedBytes)} / ${formatBytes(u.totalBytes)}`;
+
+      return `
+        <div class="item-card is-uploading" data-upload-id="${escapeHtml(u.tempId)}">
+          <div class="item-card-row">
+            <div class="item-top">
+              <span class="item-squircle ${meta.cls}">${thumbHtml}</span>
+              <div class="item-info">
+                <div class="item-name">${escapeHtml(u.name)}</div>
+                <div class="item-meta" data-upload-meta>${statusLabel}</div>
+              </div>
+            </div>
+            <div class="upload-ring-wrap" title="${pct}%">
+              <svg class="upload-ring-svg" viewBox="0 0 34 34">
+                <circle class="upload-ring-track" cx="17" cy="17" r="${r}" />
+                <circle class="upload-ring-fill" data-upload-ring cx="17" cy="17" r="${r}" stroke-dasharray="${circ.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}" />
+              </svg>
+              <span class="upload-ring-pct" data-upload-pct>${pct}%</span>
+            </div>
+          </div>
+        </div>
+      `;
+    });
 
     const isTouchOnly = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
     const sortList = (list, isFolder) => {
@@ -733,12 +815,19 @@
       const canDrag = !isTrash && !isTouchOnly;
       const isSyncing = state.syncingIds.has(f.id);
       const stagger = Math.min(cardIdx++, 14);
+      const cachedThumb = isPreviewableImage(f.mime_type, f.name) ? thumbCache.get(f.id) : '';
+      const squircleInner = cachedThumb
+        ? `<img class="item-thumb" src="${cachedThumb}" alt="${escapeHtml(f.name)}" loading="lazy" />`
+        : meta.svg;
+      const thumbAttr = isPreviewableImage(f.mime_type, f.name) && !cachedThumb
+        ? `data-thumb-id="${escapeHtml(f.id)}"`
+        : '';
       return `
         <div class="item-card ${isSyncing ? 'is-syncing' : ''}" style="--stagger:${stagger}" ${canDrag ? 'draggable="true"' : ''} data-drag-type="file" data-drag-id="${escapeHtml(f.id)}" data-drag-name="${escapeHtml(f.name)}">
           ${isSyncing ? '<span class="item-sync-badge" title="Syncing..."><span class="item-sync-spinner"></span></span>' : ''}
           <div class="item-card-row">
             <div class="item-top" data-preview-file="${escapeHtml(f.id)}">
-              <span class="item-squircle ${meta.cls}">${meta.svg}</span>
+              <span class="item-squircle ${meta.cls}" ${thumbAttr}>${squircleInner}</span>
               <div class="item-info">
                 <div class="item-name">${escapeHtml(f.name)}</div>
                 <div class="item-meta">
@@ -755,15 +844,105 @@
       `;
     });
 
-    container.innerHTML = [...folderCards, ...fileCards].join('');
+    container.innerHTML = [...uploadingCards, ...folderCards, ...fileCards].join('');
+    hydrateImageThumbnails();
   }
 
   /* -------------------- Actions -------------------- */
+  function updateUploadingCardDom(item) {
+    const card = document.querySelector(`[data-upload-id="${CSS.escape(item.tempId)}"]`);
+    if (!card) return;
+    const pct = Math.max(0, Math.min(100, item.percent || 0));
+    const r = 14;
+    const circ = 2 * Math.PI * r;
+    const offset = circ - (pct / 100) * circ;
+
+    const ring = card.querySelector('[data-upload-ring]');
+    const pctEl = card.querySelector('[data-upload-pct]');
+    const metaEl = card.querySelector('[data-upload-meta]');
+    if (ring) ring.style.strokeDashoffset = offset.toFixed(2);
+    if (pctEl) pctEl.textContent = `${pct}%`;
+    if (metaEl) {
+      metaEl.textContent = pct >= 100
+        ? `Encrypting... (${formatBytes(item.totalBytes)})`
+        : `${formatBytes(item.loadedBytes)} / ${formatBytes(item.totalBytes)}`;
+    }
+  }
+
+  function uploadFileWithXhr(file, targetFolderId, onProgress) {
+    return new Promise((resolve, reject) => {
+      const fd = new FormData();
+      fd.append('file', file);
+      if (targetFolderId) fd.append('folderId', targetFolderId);
+
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', `${API_BASE}/api/files/upload`);
+      const token = getAuthToken();
+      if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+
+      xhr.upload.onprogress = (e) => {
+        const total = e.lengthComputable && e.total > 0 ? e.total : file.size;
+        const loaded = Math.min(e.loaded, total);
+        if (onProgress) onProgress(loaded, total);
+      };
+
+      xhr.onload = () => {
+        let data = {};
+        try { data = JSON.parse(xhr.responseText || '{}'); } catch {}
+        if (xhr.status === 401) {
+          clearAuthToken();
+          resetSessionState();
+        }
+        if (xhr.status >= 200 && xhr.status < 300 && data.ok !== false) {
+          resolve(data);
+        } else {
+          reject(new Error(data.error || `HTTP ${xhr.status}`));
+        }
+      };
+
+      xhr.onerror = () => reject(new Error('Network error while uploading'));
+      xhr.send(fd);
+    });
+  }
+
   async function uploadSingleFile(file, targetFolderId = null) {
-    const fd = new FormData();
-    fd.append('file', file);
-    if (targetFolderId) fd.append('folderId', targetFolderId);
-    await apiFetch('/api/files/upload', { method: 'POST', body: fd });
+    const tempId = `up-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const thumbUrl = isPreviewableImage(file.type, file.name) ? URL.createObjectURL(file) : '';
+    const uploadItem = {
+      tempId,
+      name: file.name,
+      mimeType: file.type,
+      loadedBytes: 0,
+      totalBytes: file.size || 0,
+      percent: 0,
+      thumbUrl,
+    };
+
+    state.uploadingItems.unshift(uploadItem);
+    renderItems();
+
+    try {
+      const res = await uploadFileWithXhr(file, targetFolderId, (loaded, total) => {
+        uploadItem.loadedBytes = loaded;
+        uploadItem.totalBytes = total;
+        uploadItem.percent = total > 0 ? Math.round((loaded / total) * 100) : 100;
+        updateUploadingCardDom(uploadItem);
+      });
+      if (res?.file?.id && thumbUrl) {
+        thumbCache.set(res.file.id, thumbUrl);
+      } else if (thumbUrl) {
+        try { URL.revokeObjectURL(thumbUrl); } catch {}
+      }
+      return res;
+    } catch (err) {
+      if (thumbUrl) {
+        try { URL.revokeObjectURL(thumbUrl); } catch {}
+      }
+      throw err;
+    } finally {
+      state.uploadingItems = state.uploadingItems.filter((x) => x.tempId !== tempId);
+      renderItems();
+    }
   }
 
   async function uploadFolderFileList(fileList, baseParentId = (state.view === 'all' ? state.folderId : null)) {
@@ -801,11 +980,9 @@
       const segments = rel.split('/').filter(Boolean);
       const dirParts = segments.slice(0, -1);
       const targetFolderId = dirParts.length ? await ensureFolderPath(dirParts) : (baseParentId || null);
-      showToast(`Encrypting & uploading "${file.name}"...`);
       await uploadSingleFile(file, targetFolderId);
       uploaded += 1;
     }
-    showToast(`Uploaded ${folderMap.size} folder(s) & ${uploaded} file(s)`);
     await Promise.all([loadProfile(), loadItems(true)]);
   }
 
@@ -818,11 +995,9 @@
     if (!files.length) return;
 
     for (const file of files) {
-      showToast(`Encrypting & uploading "${file.name}"...`);
       await uploadSingleFile(file, targetFolderId);
     }
-    showToast(`Uploaded ${files.length} encrypted file(s)`);
-    await Promise.all([loadProfile(), loadItems()]);
+    await Promise.all([loadProfile(), loadItems(true)]);
   }
 
   function readAllDirectoryEntries(dirReader) {
@@ -848,7 +1023,6 @@
   async function uploadEntryTree(entry, parentFolderId, stats) {
     if (entry.isFile) {
       const file = await fileFromEntry(entry);
-      showToast(`Encrypting & uploading "${file.name}"...`);
       await uploadSingleFile(file, parentFolderId);
       stats.files += 1;
       return;
@@ -889,12 +1063,7 @@
     for (const entry of entries) {
       await uploadEntryTree(entry, targetFolderId, stats);
     }
-    if (stats.folders > 0) {
-      showToast(`Uploaded ${stats.folders} folder(s) & ${stats.files} file(s)`);
-    } else if (stats.files > 0) {
-      showToast(`Uploaded ${stats.files} encrypted file(s)`);
-    }
-    await Promise.all([loadProfile(), loadItems()]);
+    await Promise.all([loadProfile(), loadItems(true)]);
   }
 
   function setItemSyncing(id, isSyncing) {
@@ -1210,8 +1379,6 @@
     if ($('actUploadFolder')) {
       $('actUploadFolder').onclick = () => { $('newDropdown').classList.add('hidden'); $('folderInput')?.click(); };
     }
-    $('btnQuickUpload').onclick = () => $('fileInput').click();
-    $('btnQuickFolder').onclick = () => createFolder().catch((e) => showToast(e.message));
 
     $('fileInput').onchange = (e) => {
       uploadFiles(e.target.files).catch((err) => showToast(err.message));
@@ -1519,14 +1686,17 @@
 
       const menu = $('itemContextMenu');
       const isTrash = state.view === 'trash';
-      let itemsHtml = `<div class="ctx-header">${escapeHtml(item.name)}</div>`;
+      let itemsHtml = `<div class="ctx-handle"></div><div class="ctx-header">${escapeHtml(item.name)}</div>`;
 
       if (isTrash) {
         itemsHtml += `
-          <button type="button" class="ctx-item" data-ctx-act="${isFolder ? 'restore-folder' : 'restore-file'}">${SVG.restore}<span>Restore</span></button>
-          <button type="button" class="ctx-item" data-ctx-act="${isFolder ? 'info-folder' : 'info-file'}">${SVG.info}<span>Get Info</span></button>
-          <div class="ctx-divider"></div>
-          <button type="button" class="ctx-item danger" data-ctx-act="${isFolder ? 'purge-folder' : 'purge-file'}">${SVG.trash}<span>Delete Permanently</span></button>
+          <div class="ctx-group">
+            <button type="button" class="ctx-item" data-ctx-act="${isFolder ? 'restore-folder' : 'restore-file'}">${SVG.restore}<span>Restore</span></button>
+            <button type="button" class="ctx-item" data-ctx-act="${isFolder ? 'info-folder' : 'info-file'}">${SVG.info}<span>Get Info</span></button>
+          </div>
+          <div class="ctx-group">
+            <button type="button" class="ctx-item danger" data-ctx-act="${isFolder ? 'purge-folder' : 'purge-file'}">${SVG.trash}<span>Delete Permanently</span></button>
+          </div>
         `;
       } else if (isFolder) {
         const curColor = item.color || 'orange';
@@ -1538,28 +1708,37 @@
           .join('');
 
         itemsHtml += `
-          <button type="button" class="ctx-item" data-ctx-act="open-folder">${SVG.folder}<span>Open Folder</span></button>
-          <button type="button" class="ctx-item" data-ctx-act="share-folder">${SVG.share}<span>Share (3h Link)</span></button>
-          <button type="button" class="ctx-item" data-ctx-act="rename-folder">${SVG.edit}<span>Rename</span></button>
-          <button type="button" class="ctx-item" data-ctx-act="info-folder">${SVG.info}<span>Folder Info</span></button>
-          <div class="ctx-divider"></div>
-          <div class="ctx-colors">${colorDots}</div>
-          <button type="button" class="ctx-item" data-ctx-act="color-folder">${SVG.palette}<span>Custom Color...</span></button>
-          <div class="ctx-divider"></div>
-          <button type="button" class="ctx-item danger" data-ctx-act="trash-folder">${SVG.trash}<span>Move to Trash</span></button>
+          <div class="ctx-group">
+            <button type="button" class="ctx-item" data-ctx-act="open-folder">${SVG.folder}<span>Open Folder</span></button>
+            <button type="button" class="ctx-item" data-ctx-act="share-folder">${SVG.share}<span>Share (3h Link)</span></button>
+            <button type="button" class="ctx-item" data-ctx-act="rename-folder">${SVG.edit}<span>Rename</span></button>
+            <button type="button" class="ctx-item" data-ctx-act="info-folder">${SVG.info}<span>Folder Info</span></button>
+          </div>
+          <div class="ctx-group">
+            <div class="ctx-colors">${colorDots}</div>
+            <button type="button" class="ctx-item" data-ctx-act="color-folder">${SVG.palette}<span>Custom Color...</span></button>
+          </div>
+          <div class="ctx-group">
+            <button type="button" class="ctx-item danger" data-ctx-act="trash-folder">${SVG.trash}<span>Move to Trash</span></button>
+          </div>
         `;
       } else {
         itemsHtml += `
-          <button type="button" class="ctx-item" data-ctx-act="preview-file">${SVG.file}<span>Preview</span></button>
-          <button type="button" class="ctx-item" data-ctx-act="download-file">${SVG.download}<span>Download</span></button>
-          <button type="button" class="ctx-item" data-ctx-act="share-file">${SVG.share}<span>Share (3h Link)</span></button>
-          <button type="button" class="ctx-item" data-ctx-act="star-file">${item.is_starred ? SVG.starFill : SVG.star}<span>${item.is_starred ? 'Unstar' : 'Add to Starred'}</span></button>
-          <button type="button" class="ctx-item" data-ctx-act="rename-file">${SVG.edit}<span>Rename</span></button>
-          <button type="button" class="ctx-item" data-ctx-act="info-file">${SVG.info}<span>File Info</span></button>
-          <div class="ctx-divider"></div>
-          <button type="button" class="ctx-item danger" data-ctx-act="trash-file">${SVG.trash}<span>Move to Trash</span></button>
+          <div class="ctx-group">
+            <button type="button" class="ctx-item" data-ctx-act="preview-file">${SVG.file}<span>Preview</span></button>
+            <button type="button" class="ctx-item" data-ctx-act="download-file">${SVG.download}<span>Download</span></button>
+            <button type="button" class="ctx-item" data-ctx-act="share-file">${SVG.share}<span>Share (3h Link)</span></button>
+            <button type="button" class="ctx-item" data-ctx-act="star-file">${item.is_starred ? SVG.starFill : SVG.star}<span>${item.is_starred ? 'Unstar' : 'Add to Starred'}</span></button>
+            <button type="button" class="ctx-item" data-ctx-act="rename-file">${SVG.edit}<span>Rename</span></button>
+            <button type="button" class="ctx-item" data-ctx-act="info-file">${SVG.info}<span>File Info</span></button>
+          </div>
+          <div class="ctx-group">
+            <button type="button" class="ctx-item danger" data-ctx-act="trash-file">${SVG.trash}<span>Move to Trash</span></button>
+          </div>
         `;
       }
+
+      itemsHtml += `<button type="button" class="ctx-cancel-btn" data-ctx-cancel>Cancel</button>`;
 
       menu.innerHTML = itemsHtml;
       menu.classList.remove('hidden');
@@ -1588,6 +1767,10 @@
 
       menu.onclick = async (ev) => {
         ev.stopPropagation();
+        if (ev.target.closest('[data-ctx-cancel]')) {
+          closeItemContextMenu();
+          return;
+        }
         const colorDot = ev.target.closest('[data-ctx-color]');
         if (colorDot && isFolder) {
           const nextColor = colorDot.dataset.ctxColor;
@@ -1620,6 +1803,49 @@
     let longPressTimer = null;
     let suppressNextClick = false;
     let pressStart = null;
+    let touchDrag = null;
+
+    const createTouchGhost = (label, x, y) => {
+      const ghost = document.createElement('div');
+      ghost.className = 'touch-drag-ghost';
+      ghost.textContent = label || 'Moving...';
+      ghost.style.left = `${x}px`;
+      ghost.style.top = `${y}px`;
+      document.body.appendChild(ghost);
+      return ghost;
+    };
+
+    const resolveDropTargetAt = (x, y, dragType, dragId) => {
+      const el = document.elementFromPoint(x, y);
+      if (!el) return null;
+      const folderCard = el.closest('.item-card[data-drop-folder]');
+      if (folderCard) {
+        const targetId = folderCard.dataset.dropFolder;
+        if (!(dragType === 'folder' && dragId === targetId)) {
+          return { kind: 'folder', el: folderCard, targetId, label: `"${folderCard.dataset.dragName || 'folder'}"` };
+        }
+      }
+      const crumb = el.closest('.crumb-btn[data-folder]');
+      if (crumb) {
+        const targetId = crumb.dataset.folder || null;
+        if (targetId !== (state.folderId || null)) {
+          return { kind: 'crumb', el: crumb, targetId, label: `"${crumb.textContent.trim()}"` };
+        }
+      }
+      const trashEl = el.closest('[data-view="trash"]');
+      if (trashEl) {
+        return { kind: 'trash', el: trashEl };
+      }
+      return null;
+    };
+
+    const cleanupTouchDrag = () => {
+      if (!touchDrag) return;
+      if (touchDrag.ghost) touchDrag.ghost.remove();
+      if (touchDrag.card) touchDrag.card.classList.remove('is-dragging');
+      clearDropHighlights();
+      touchDrag = null;
+    };
 
     const itemsContainerEl = $('itemsContainer');
     itemsContainerEl.addEventListener('pointerdown', (e) => {
@@ -1629,14 +1855,30 @@
       if (!card) return;
       const type = card.dataset.dragType;
       const id = card.dataset.dragId;
+      const name = card.dataset.dragName || 'item';
       if (!type || !id) return;
 
-      pressStart = { x: e.clientX, y: e.clientY };
+      pressStart = { x: e.clientX, y: e.clientY, pointerType: e.pointerType };
       clearTimeout(longPressTimer);
       longPressTimer = setTimeout(() => {
         suppressNextClick = true;
-        openItemContextMenu(type, id, null, pressStart.x, pressStart.y);
-      }, 420);
+        if (pressStart.pointerType === 'touch' && state.view !== 'trash') {
+          try { navigator.vibrate?.(15); } catch {}
+          card.classList.add('is-dragging');
+          touchDrag = {
+            type,
+            id,
+            name,
+            card,
+            startX: pressStart.x,
+            startY: pressStart.y,
+            moved: false,
+            ghost: createTouchGhost(name, pressStart.x, pressStart.y),
+          };
+        } else {
+          openItemContextMenu(type, id, null, pressStart.x, pressStart.y);
+        }
+      }, 360);
     });
 
     const cancelLongPress = () => {
@@ -1644,14 +1886,50 @@
       longPressTimer = null;
     };
 
-    itemsContainerEl.addEventListener('pointermove', (e) => {
+    document.addEventListener('pointermove', (e) => {
+      if (touchDrag) {
+        touchDrag.ghost.style.left = `${e.clientX}px`;
+        touchDrag.ghost.style.top = `${e.clientY}px`;
+        if (Math.hypot(e.clientX - touchDrag.startX, e.clientY - touchDrag.startY) > 10) {
+          touchDrag.moved = true;
+        }
+        clearDropHighlights();
+        const hit = resolveDropTargetAt(e.clientX, e.clientY, touchDrag.type, touchDrag.id);
+        if (hit?.el) hit.el.classList.add('drop-target');
+        return;
+      }
       if (!longPressTimer || !pressStart) return;
       if (Math.hypot(e.clientX - pressStart.x, e.clientY - pressStart.y) > 8) {
         cancelLongPress();
       }
+    }, { passive: true });
+
+    document.addEventListener('touchmove', (e) => {
+      if (touchDrag) e.preventDefault();
+    }, { passive: false });
+
+    const finishPointer = (e) => {
+      cancelLongPress();
+      if (!touchDrag) return;
+      const active = touchDrag;
+      const hit = active.moved ? resolveDropTargetAt(e.clientX, e.clientY, active.type, active.id) : null;
+      cleanupTouchDrag();
+      if (hit) {
+        if (hit.kind === 'trash') {
+          trashItem(active.type, active.id).catch((err) => showToast(err.message));
+        } else {
+          moveItem(active.type, active.id, hit.targetId, hit.label).catch((err) => showToast(err.message));
+        }
+      } else if (!active.moved) {
+        openItemContextMenu(active.type, active.id, null, active.startX, active.startY);
+      }
+    };
+
+    document.addEventListener('pointerup', finishPointer);
+    document.addEventListener('pointercancel', () => {
+      cancelLongPress();
+      cleanupTouchDrag();
     });
-    itemsContainerEl.addEventListener('pointerup', cancelLongPress);
-    itemsContainerEl.addEventListener('pointercancel', cancelLongPress);
 
     itemsContainerEl.addEventListener('contextmenu', (e) => {
       const card = e.target.closest('.item-card');
@@ -1903,21 +2181,34 @@
         .map(
           (s) => `
           <button type="button" class="ctx-item" data-stage-sort="${s.key}">
-            <span style="width:16px;display:inline-flex;justify-content:center;font-weight:700;color:var(--accent);">${state.sortBy === s.key ? '✓' : ''}</span>
             <span>${s.label}</span>
+            <span class="ctx-item-check">${state.sortBy === s.key ? '✓' : ''}</span>
           </button>`
         )
         .join('');
 
       menu.innerHTML = `
+        <div class="ctx-handle"></div>
         <div class="ctx-header">${state.view === 'all' ? 'Current Folder' : 'Drive Actions'}</div>
-        <button type="button" class="ctx-item" data-stage-act="new-folder">${SVG.folder}<span>New Folder</span></button>
-        <button type="button" class="ctx-item" data-stage-act="upload-file">${SVG.upload || SVG.file}<span>Upload File</span></button>
-        <button type="button" class="ctx-item" data-stage-act="upload-folder">${SVG.folder}<span>Upload Folder</span></button>
-        <div class="ctx-divider"></div>
-        ${sortItems}
-        <div class="ctx-divider"></div>
-        <button type="button" class="ctx-item" data-stage-act="refresh">${SVG.restore}<span>Sync with Cloud</span></button>
+        <div class="ctx-quick-grid">
+          <button type="button" class="ctx-quick-tile" data-stage-act="new-folder">
+            <span class="ctx-quick-ico">${SVG.folder}</span>
+            <span>New Folder</span>
+          </button>
+          <button type="button" class="ctx-quick-tile" data-stage-act="upload-file">
+            <span class="ctx-quick-ico">${SVG.file}</span>
+            <span>Upload File</span>
+          </button>
+          <button type="button" class="ctx-quick-tile" data-stage-act="upload-folder">
+            <span class="ctx-quick-ico">${SVG.folder}</span>
+            <span>Upload Folder</span>
+          </button>
+        </div>
+        <div class="ctx-group">${sortItems}</div>
+        <div class="ctx-group">
+          <button type="button" class="ctx-item" data-stage-act="refresh">${SVG.restore}<span>Sync with Cloud</span></button>
+        </div>
+        <button type="button" class="ctx-cancel-btn" data-ctx-cancel>Cancel</button>
       `;
 
       menu.classList.remove('hidden');
@@ -1937,6 +2228,10 @@
 
       menu.onclick = (ev) => {
         ev.stopPropagation();
+        if (ev.target.closest('[data-ctx-cancel]')) {
+          closeItemContextMenu();
+          return;
+        }
         const sortBtn = ev.target.closest('[data-stage-sort]');
         if (sortBtn) {
           state.sortBy = sortBtn.dataset.stageSort;
