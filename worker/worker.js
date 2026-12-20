@@ -1168,7 +1168,11 @@ export default {
         }
 
         const usage = await env.DB.prepare(
-          "SELECT COALESCE(SUM(size_bytes), 0) AS usedBytes, COUNT(*) AS fileCount FROM file_items WHERE user_id = ?"
+          `SELECT
+            COALESCE(SUM(size_bytes), 0) AS usedBytes,
+            COALESCE(SUM(CASE WHEN is_trashed = 0 THEN 1 ELSE 0 END), 0) AS fileCount,
+            COALESCE(SUM(CASE WHEN is_trashed = 1 THEN 1 ELSE 0 END), 0) AS trashedCount
+           FROM file_items WHERE user_id = ?`
         )
           .bind(uid)
           .first();
@@ -1186,6 +1190,7 @@ export default {
             usedBytes: Number(usage?.usedBytes || 0),
             quotaBytes,
             fileCount: Number(usage?.fileCount || 0),
+            trashedCount: Number(usage?.trashedCount || 0),
           },
           unreadNotifications: Number(unread?.cnt || 0),
         });

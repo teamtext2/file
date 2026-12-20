@@ -256,6 +256,18 @@
     return `${(n / 1073741824).toFixed(2)} GB`;
   }
 
+  function formatUploadKB(bytes) {
+    const n = Math.max(0, Number(bytes || 0));
+    if (n < 1024) return `${n} B`;
+    return `${Math.round(n / 1024).toLocaleString()} KB`;
+  }
+
+  function formatUploadStatusLabel(item, pct) {
+    if (item.status === 'queued') return `Waiting • ${formatUploadKB(item.totalBytes)}`;
+    if (pct >= 100) return `Encrypting... (${formatUploadKB(item.totalBytes)})`;
+    return `${formatUploadKB(item.loadedBytes)} / ${formatUploadKB(item.totalBytes)}`;
+  }
+
   function fileTypeMeta(mime, name) {
     const m = (mime || '').toLowerCase();
     const n = (name || '').toLowerCase();
@@ -507,8 +519,14 @@
       }
       const usedBytes = Number(data.storage?.usedBytes || 0);
       const quotaBytes = Number(data.storage?.quotaBytes || 1073741824);
+      const activeFiles = Number(data.storage?.fileCount || 0);
+      const trashedFiles = Number(data.storage?.trashedCount || 0);
       if ($('storageText')) $('storageText').textContent = `${formatBytes(usedBytes)} / ${formatBytes(quotaBytes)}`;
-      if ($('fileCountText')) $('fileCountText').textContent = `${data.storage?.fileCount || 0} encrypted files`;
+      if ($('fileCountText')) {
+        $('fileCountText').textContent = trashedFiles > 0
+          ? `${activeFiles} encrypted files (${trashedFiles} in Trash)`
+          : `${activeFiles} encrypted files`;
+      }
       const pct = Math.min(100, (usedBytes / quotaBytes) * 100);
       if ($('storageFill')) $('storageFill').style.width = `${pct.toFixed(1)}%`;
 
@@ -916,11 +934,7 @@
         : meta.svg;
 
       const isQueued = u.status === 'queued';
-      const statusLabel = isQueued
-        ? `Waiting • ${formatBytes(u.totalBytes)}`
-        : (pct >= 100
-          ? `Encrypting... (${formatBytes(u.totalBytes)})`
-          : `${formatBytes(u.loadedBytes)} / ${formatBytes(u.totalBytes)}`);
+      const statusLabel = formatUploadStatusLabel(u, pct);
 
       const rightIndicator = isQueued
         ? `<div class="upload-wait-badge" data-upload-indicator title="Waiting in queue">${SVG.clock}</div>`
@@ -1101,11 +1115,7 @@
     if (ringEl) ringEl.style.strokeDashoffset = offset.toFixed(2);
     if (pctEl) pctEl.textContent = `${pct}%`;
     if (metaEl) {
-      metaEl.textContent = item.status === 'queued'
-        ? `Waiting • ${formatBytes(item.totalBytes)}`
-        : (pct >= 100
-          ? `Encrypting... (${formatBytes(item.totalBytes)})`
-          : `${formatBytes(item.loadedBytes)} / ${formatBytes(item.totalBytes)}`);
+      metaEl.textContent = formatUploadStatusLabel(item, pct);
     }
   }
 
@@ -1385,6 +1395,9 @@
       }
       if (res?.file && state.view === 'all' && (res.file.folder_id || null) === (state.folderId || null)) {
         state.files.unshift(res.file);
+      }
+      if (res?.file) {
+        loadProfile().catch(() => {});
       }
       return res;
     } catch (err) {
@@ -2592,6 +2605,7 @@
             else state.files = state.files.filter((x) => x.id !== id);
           });
           showToast(isTrashed ? 'Moved to Trash' : 'Restored');
+          loadProfile().catch(() => {});
         } else if (act === 'purge-file' || act === 'purge-folder') {
           const confirmed = await openActionDialog({
             title: 'Permanently Delete',
@@ -2907,6 +2921,28 @@
       openItemContextMenu(type, id, null, e.clientX, e.clientY);
     });
 
+    const isDesktopPointer = () => !(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+
+    const syncSelectionDomInPlace = () => {
+      itemsContainerEl.querySelectorAll('.item-card').forEach((el) => {
+        const type = el.dataset.dragType;
+        const id = el.dataset.dragId;
+        if (!type || !id) return;
+        const selected = state.selectedKeys.has(`${type}:${id}`);
+        el.classList.toggle('is-selected', selected);
+        let badge = el.querySelector('.item-select-check');
+        if (selected && !badge) {
+          badge = document.createElement('span');
+          badge.className = 'item-select-check';
+          badge.textContent = '✓';
+          el.prepend(badge);
+        } else if (!selected && badge) {
+          badge.remove();
+        }
+      });
+      updateSelectionBar();
+    };
+
     itemsContainerEl.onclick = async (e) => {
       if (suppressNextClick) {
         suppressNextClick = false;
@@ -2923,20 +2959,42 @@
       }
 
       const card = e.target.closest('.item-card');
-      if (card && (state.selectMode || e.ctrlKey || e.metaKey)) {
-        const type = card.dataset.dragType;
-        const id = card.dataset.dragId;
+      if (!card) {
+        if (isDesktopPointer() && state.selectedKeys.size > 0 && !e.ctrlKey && !e.metaKey) {
+          state.selectedKeys.clear();
+          state.selectMode = false;
+          syncSelectionDomInPlace();
+        }
+        return;
+      }
+
+      const type = card.dataset.dragType;
+      const id = card.dataset.dragId;
+
+      if (type && id && (state.selectMode || e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        const key = `${type}:${id}`;
+        if (state.selectedKeys.has(key)) state.selectedKeys.delete(key);
+        else state.selectedKeys.add(key);
+        if (state.selectedKeys.size > 0) state.selectMode = true;
+        else state.selectMode = false;
+        syncSelectionDomInPlace();
+        return;
+      }
+
+      // PC: single click selects item; double click opens it
+      if (isDesktopPointer()) {
         if (type && id) {
           e.preventDefault();
           const key = `${type}:${id}`;
-          if (state.selectedKeys.has(key)) state.selectedKeys.delete(key);
-          else state.selectedKeys.add(key);
-          if (state.selectedKeys.size > 0) state.selectMode = true;
-          renderItems();
-          return;
+          state.selectedKeys.clear();
+          state.selectedKeys.add(key);
+          syncSelectionDomInPlace();
         }
+        return;
       }
 
+      // Mobile / Touch: single tap opens folder or file
       const folderOpen = e.target.closest('[data-open-folder]');
       if (folderOpen) {
         await runItemAction('open-folder', folderOpen.dataset.openFolder);
@@ -2945,6 +3003,30 @@
 
       const filePrev = e.target.closest('[data-preview-file]');
       if (filePrev) {
+        await runItemAction('preview-file', filePrev.dataset.previewFile);
+      }
+    };
+
+    itemsContainerEl.ondblclick = async (e) => {
+      if (!isDesktopPointer()) return;
+      if (e.target.closest('[data-menu-btn], .item-menu-btn')) return;
+
+      const folderOpen = e.target.closest('[data-open-folder]');
+      if (folderOpen) {
+        e.preventDefault();
+        state.selectedKeys.clear();
+        state.selectMode = false;
+        updateSelectionBar();
+        await runItemAction('open-folder', folderOpen.dataset.openFolder);
+        return;
+      }
+
+      const filePrev = e.target.closest('[data-preview-file]');
+      if (filePrev) {
+        e.preventDefault();
+        state.selectedKeys.clear();
+        state.selectMode = false;
+        updateSelectionBar();
         await runItemAction('preview-file', filePrev.dataset.previewFile);
       }
     };
@@ -3419,7 +3501,7 @@
               )
             );
             clearSelection();
-            await loadItems(true);
+            await Promise.all([loadProfile(), loadItems(true)]);
             showToast(isTrashed ? `Moved ${items.length} item(s) to Trash` : `Restored ${items.length} item(s)`);
           } else if (act === 'purge-selected') {
             const ok = await openActionDialog({
