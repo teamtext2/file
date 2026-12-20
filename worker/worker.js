@@ -303,6 +303,9 @@ async function fetchAuthServerProfile(env, token) {
   }
 }
 
+const authTokenCache = new Map();
+const AUTH_CACHE_TTL_MS = 60_000;
+
 async function authenticateUser(request, env, url) {
   const token = extractToken(request, url);
   if (!token) return null;
@@ -314,7 +317,50 @@ async function authenticateUser(request, env, url) {
     return jwtUser;
   }
 
-  return fetchAuthServerProfile(env, token);
+  const now = Date.now();
+  const cached = authTokenCache.get(token);
+  if (cached && cached.expiresAt > now) {
+    return cached.user;
+  }
+
+  const profileUser = await fetchAuthServerProfile(env, token);
+  if (profileUser) {
+    if (authTokenCache.size > 500) authTokenCache.clear();
+    authTokenCache.set(token, { user: profileUser, expiresAt: now + AUTH_CACHE_TTL_MS });
+  }
+  return profileUser;
+}
+
+const userQuotaCache = new Map();
+const QUOTA_CACHE_TTL_MS = 60_000;
+
+async function getUserUsedBytes(env, userId) {
+  const now = Date.now();
+  const cached = userQuotaCache.get(userId);
+  if (cached && cached.expiresAt > now) {
+    return cached.usedBytes;
+  }
+  const row = await env.DB.prepare(
+    "SELECT COALESCE(SUM(size_bytes), 0) AS usedBytes FROM file_items WHERE user_id = ?"
+  )
+    .bind(userId)
+    .first();
+  const usedBytes = Number(row?.usedBytes || 0);
+  if (userQuotaCache.size > 500) userQuotaCache.clear();
+  userQuotaCache.set(userId, { usedBytes, expiresAt: now + QUOTA_CACHE_TTL_MS });
+  return usedBytes;
+}
+
+function adjustUserQuotaCache(userId, deltaBytes) {
+  const cached = userQuotaCache.get(userId);
+  if (cached) {
+    cached.usedBytes = Math.max(0, cached.usedBytes + deltaBytes);
+    cached.expiresAt = Date.now() + QUOTA_CACHE_TTL_MS;
+  }
+}
+
+function invalidateUserQuotaCache(userId) {
+  userQuotaCache.delete(userId);
 }
 
 /* -------------------- AES-256-GCM + HKDF Key Management (Isolate Cached) -------------------- */
@@ -568,6 +614,7 @@ async function deleteFolderRecursive(env, userId, folderId) {
   await env.DB.prepare("DELETE FROM file_folders WHERE user_id = ? AND id = ?")
     .bind(userId, folderId)
     .run();
+  invalidateUserQuotaCache(userId);
 }
 
 /* -------------------- Anti-DDoS Rate Limiter & Admin Auth -------------------- */
@@ -1209,7 +1256,7 @@ export default {
         let folderId = null;
         let thumbBuf = null;
         let kek = null;
-        let usageRow = null;
+        let usedBytes = 0;
 
         if (!reqContentType.includes("multipart/form-data")) {
           const rawName = request.headers.get("X-File-Name") || "file";
@@ -1220,23 +1267,19 @@ export default {
           const hdrFolder = request.headers.get("X-Folder-Id");
           folderId = hdrFolder ? String(hdrFolder) : null;
 
-          [plainBuffer, kek, usageRow] = await Promise.all([
+          [plainBuffer, kek, usedBytes] = await Promise.all([
             request.arrayBuffer(),
             getOrCreateUserKek(env, uid),
-            env.DB.prepare("SELECT COALESCE(SUM(size_bytes), 0) AS usedBytes FROM file_items WHERE user_id = ?")
-              .bind(uid)
-              .first(),
+            getUserUsedBytes(env, uid),
           ]);
         } else {
-          const [form, fetchedKek, fetchedUsage] = await Promise.all([
+          const [form, fetchedKek, fetchedUsedBytes] = await Promise.all([
             request.formData(),
             getOrCreateUserKek(env, uid),
-            env.DB.prepare("SELECT COALESCE(SUM(size_bytes), 0) AS usedBytes FROM file_items WHERE user_id = ?")
-              .bind(uid)
-              .first(),
+            getUserUsedBytes(env, uid),
           ]);
           kek = fetchedKek;
-          usageRow = fetchedUsage;
+          usedBytes = fetchedUsedBytes;
           const file = form.get("file");
           folderId = form.get("folderId") ? String(form.get("folderId")) : null;
           if (!file || typeof file === "string" || typeof file.arrayBuffer !== "function") {
@@ -1264,7 +1307,6 @@ export default {
           return errRes(request, 413, `File exceeds ${Math.round(maxBytes / 1048576)}MB limit`);
         }
 
-        const usedBytes = Number(usageRow?.usedBytes || 0);
         if (usedBytes + plainBuffer.byteLength > quotaBytes) {
           return errRes(
             request,
@@ -1338,6 +1380,7 @@ export default {
           await deleteR2KeysInBatches(env, [r2Key, thumbR2Key]).catch(() => {});
           throw dbErr;
         }
+        adjustUserQuotaCache(uid, plainBuffer.byteLength);
 
         return jsonRes(
           request,
@@ -1446,6 +1489,7 @@ export default {
           .bind(uid, id)
           .run();
         await env.DB.prepare("DELETE FROM file_items WHERE id = ? AND user_id = ?").bind(id, uid).run();
+        invalidateUserQuotaCache(uid);
         await addNotification(env, uid, "File Deleted", `Permanently deleted "${existing.name}"`, "warn");
 
         return jsonRes(request, { ok: true });
@@ -1482,6 +1526,7 @@ export default {
         await env.DB.prepare("DELETE FROM file_items WHERE user_id = ? AND is_trashed = 1")
           .bind(uid)
           .run();
+        invalidateUserQuotaCache(uid);
 
         const nowSec = Math.floor(Date.now() / 1000);
         await env.DB.prepare("DELETE FROM file_shares WHERE user_id = ? AND expires_at <= ?")
