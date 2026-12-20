@@ -9,13 +9,20 @@
 
   const SVG = {
     folder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>',
-    image: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>',
-    video: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>',
+    image: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.6" fill="currentColor" stroke="none"/><path d="M21 15.5l-4.5-4.5a1.5 1.5 0 0 0-2.1 0L6 19.5"/></svg>',
+    video: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4.5" width="19" height="15" rx="3.5"/><polygon points="10 9 16 12 10 15 10 9" fill="currentColor" stroke="none"/></svg>',
+    playMini: '<svg viewBox="0 0 24 24" fill="currentColor"><polygon points="7 4 20 12 7 20 7 4"/></svg>',
     audio: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>',
-    pdf: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>',
-    code: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>',
-    archive: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5" rx="1"/><line x1="10" y1="12" x2="14" y2="12"/></svg>',
-    file: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="13 2 13 9 20 9"/></svg>',
+    pdf: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M8 15h1.5a1.5 1.5 0 0 0 0-3H8v5"/><path d="M13 12v5h1a2 2 0 0 0 0-5h-1z"/></svg>',
+    doc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>',
+    sheet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="3" x2="9" y2="21"/></svg>',
+    slide: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2.5"/><line x1="12" y1="17" x2="12" y2="21"/><line x1="8" y1="21" x2="16" y2="21"/><path d="M8 12l2.5-2.5 2.5 2 3-3"/></svg>',
+    code: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/><line x1="14" y1="4" x2="10" y2="20"/></svg>',
+    text: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><line x1="5" y1="7" x2="19" y2="7"/><line x1="5" y1="12" x2="19" y2="12"/><line x1="5" y1="17" x2="13" y2="17"/></svg>',
+    design: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><circle cx="11" cy="11" r="1.5"/></svg>',
+    app: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>',
+    archive: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5" rx="1.5"/><line x1="10" y1="12" x2="14" y2="12"/></svg>',
+    file: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="13 2 13 9 20 9"/></svg>',
     lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
     download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
     share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>',
@@ -252,12 +259,18 @@
   function fileTypeMeta(mime, name) {
     const m = (mime || '').toLowerCase();
     const n = (name || '').toLowerCase();
-    if (m.startsWith('image/')) return { cls: 'image', svg: SVG.image };
-    if (m.startsWith('video/')) return { cls: 'video', svg: SVG.video };
-    if (m.startsWith('audio/')) return { cls: 'audio', svg: SVG.audio };
+    if (m === 'image/svg+xml' || /\.(svg|fig|sketch|psd|ai|xd)$/i.test(n)) return { cls: 'design', svg: SVG.design };
+    if (m.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|avif|ico|heic|tiff?)$/i.test(n)) return { cls: 'image', svg: SVG.image };
+    if (m.startsWith('video/') || /\.(mp4|webm|mov|m4v|mkv|avi|ogv)$/i.test(n)) return { cls: 'video', svg: SVG.video };
+    if (m.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|aac|flac|opus)$/i.test(n)) return { cls: 'audio', svg: SVG.audio };
     if (m.includes('pdf') || n.endsWith('.pdf')) return { cls: 'pdf', svg: SVG.pdf };
-    if (/\.(zip|rar|7z|tar|gz)$/.test(n)) return { cls: 'archive', svg: SVG.archive };
-    if (m.startsWith('text/') || /\.(md|json|js|ts|html|css|txt|py|sql)$/.test(n)) return { cls: 'code', svg: SVG.code };
+    if (m.includes('wordprocessingml') || m.includes('msword') || /\.(docx?|odt|rtf)$/i.test(n)) return { cls: 'doc', svg: SVG.doc };
+    if (m.includes('spreadsheetml') || m.includes('ms-excel') || m === 'text/csv' || /\.(xlsx?|ods|csv)$/i.test(n)) return { cls: 'sheet', svg: SVG.sheet };
+    if (m.includes('presentationml') || m.includes('ms-powerpoint') || /\.(pptx?|odp|key)$/i.test(n)) return { cls: 'slide', svg: SVG.slide };
+    if (/\.(zip|rar|7z|tar|gz|bz2|xz)$/i.test(n) || m.includes('zip') || m.includes('compressed')) return { cls: 'archive', svg: SVG.archive };
+    if (/\.(apk|exe|dmg|msi|deb|ipa|pkg)$/i.test(n)) return { cls: 'app', svg: SVG.app };
+    if (/\.(js|ts|jsx|tsx|json|html|css|scss|py|sql|php|go|rs|java|c|cpp|h|sh|yml|yaml|xml)$/i.test(n) || m === 'application/json') return { cls: 'code', svg: SVG.code };
+    if (m.startsWith('text/') || /\.(txt|md|log|ini|conf|env)$/i.test(n)) return { cls: 'text', svg: SVG.text };
     return { cls: 'file', svg: SVG.file };
   }
 
@@ -426,6 +439,25 @@
     loadProfile().catch(() => {});
     const initSubFolder = new URLSearchParams(location.search).get('folder');
     await loadSharedFolder(initSubFolder || null);
+    const initShareFile = new URLSearchParams(location.search).get('file');
+    if (initShareFile) {
+      const sf = state.files.find((x) => x.id === initShareFile);
+      if (sf) previewFile(sf, { pushHistory: false }).catch(() => {});
+    }
+
+    window.addEventListener('popstate', () => {
+      const p = new URLSearchParams(location.search);
+      const popFile = p.get('file');
+      if (popFile) {
+        const sf = state.files.find((x) => x.id === popFile);
+        if (sf) previewFile(sf, { pushHistory: false }).catch(() => {});
+        return;
+      }
+      if (!$('fileViewerPage')?.classList.contains('hidden')) {
+        closeFileViewer({ fromPopstate: true });
+      }
+      loadSharedFolder(p.get('folder') || null, false);
+    });
 
     const silentSyncShared = () => {
       if (!document.hidden && state.shareMode?.targetType === 'folder') {
@@ -809,11 +841,26 @@
     return m.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|avif|ico|tiff?)$/i.test(n);
   }
 
+  function isPreviewableVideo(mimeType, fileName) {
+    const m = String(mimeType || '').toLowerCase();
+    const n = String(fileName || '').toLowerCase();
+    return m.startsWith('video/') || /\.(mp4|webm|mov|m4v|ogv|mkv)$/i.test(n);
+  }
+
+  function isThumbSupported(mimeType, fileName) {
+    return isPreviewableImage(mimeType, fileName) || isPreviewableVideo(mimeType, fileName);
+  }
+
+  function renderThumbMarkup(thumbUrl, alt, isVideo) {
+    return `<img class="item-thumb" src="${thumbUrl}" alt="${escapeHtml(alt || '')}" loading="lazy" />${isVideo ? `<span class="item-thumb-play" aria-hidden="true">${SVG.playMini}</span>` : ''}`;
+  }
+
   function hydrateImageThumbnails() {
     const token = getAuthToken();
     if (!state.shareMode && (!token || !state.user)) return;
     document.querySelectorAll('[data-thumb-id]').forEach((el) => {
       const id = el.dataset.thumbId;
+      const isVideo = el.dataset.thumbKind === 'video';
       if (!id || thumbCache.has(id) || thumbInFlight.has(id)) return;
       thumbInFlight.add(id);
       const url = state.shareMode
@@ -830,7 +877,7 @@
           thumbCache.set(id, bUrl);
           const target = document.querySelector(`[data-thumb-id="${CSS.escape(id)}"]`);
           if (target) {
-            target.innerHTML = `<img class="item-thumb" src="${bUrl}" alt="" loading="lazy" />`;
+            target.innerHTML = renderThumbMarkup(bUrl, '', isVideo);
           }
         })
         .catch(() => {})
@@ -952,12 +999,14 @@
       const canDrag = !isTrash && !isTouchOnly && !state.shareMode;
       const isSyncing = state.syncingIds.has(f.id);
       const isSelected = state.selectedKeys.has(`file:${f.id}`);
-      const cachedThumb = isPreviewableImage(f.mime_type, f.name) ? thumbCache.get(f.id) : '';
+      const isVideoThumb = isPreviewableVideo(f.mime_type, f.name);
+      const canThumb = isThumbSupported(f.mime_type, f.name);
+      const cachedThumb = canThumb ? thumbCache.get(f.id) : '';
       const squircleInner = cachedThumb
-        ? `<img class="item-thumb" src="${cachedThumb}" alt="${escapeHtml(f.name)}" loading="lazy" />`
+        ? renderThumbMarkup(cachedThumb, f.name, isVideoThumb)
         : meta.svg;
-      const thumbAttr = isPreviewableImage(f.mime_type, f.name) && !cachedThumb
-        ? `data-thumb-id="${escapeHtml(f.id)}"`
+      const thumbAttr = canThumb && !cachedThumb
+        ? `data-thumb-id="${escapeHtml(f.id)}" data-thumb-kind="${isVideoThumb ? 'video' : 'image'}"`
         : '';
       return `
         <div class="item-card ${isSyncing ? 'is-syncing' : ''} ${isSelected ? 'is-selected' : ''}" ${canDrag ? 'draggable="true"' : ''} data-drag-type="file" data-drag-id="${escapeHtml(f.id)}" data-drag-name="${escapeHtml(f.name)}">
@@ -1060,7 +1109,51 @@
     }
   }
 
+  async function generateVideoThumbnailBlob(file) {
+    const maxDim = 160;
+    const url = URL.createObjectURL(file);
+    try {
+      const video = document.createElement('video');
+      video.muted = true;
+      video.playsInline = true;
+      video.preload = 'metadata';
+      video.src = url;
+
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('timeout')), 6000);
+        const cleanup = () => clearTimeout(timer);
+        video.onloadedmetadata = () => {
+          const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
+          const targetTime = dur > 0.4 ? Math.min(1, dur * 0.15) : 0;
+          if (targetTime > 0) {
+            video.onseeked = () => { cleanup(); resolve(); };
+            try { video.currentTime = targetTime; } catch { cleanup(); resolve(); }
+          } else {
+            video.onloadeddata = () => { cleanup(); resolve(); };
+          }
+        };
+        video.onerror = () => { cleanup(); reject(new Error('video error')); };
+      });
+
+      const vw = video.videoWidth || maxDim;
+      const vh = video.videoHeight || maxDim;
+      const scale = Math.min(1, maxDim / Math.max(vw, vh));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(vw * scale));
+      canvas.height = Math.max(1, Math.round(vh * scale));
+      canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+      return await new Promise((resolve) => canvas.toBlob((b) => resolve(b), 'image/webp', 0.72));
+    } catch {
+      return null;
+    } finally {
+      try { URL.revokeObjectURL(url); } catch {}
+    }
+  }
+
   async function generateClientThumbnailBlob(file) {
+    if (isPreviewableVideo(file.type, file.name)) {
+      return generateVideoThumbnailBlob(file);
+    }
     if (!isPreviewableImage(file.type, file.name)) return null;
     try {
       const maxDim = 160;
@@ -1092,7 +1185,69 @@
     }
   }
 
-  function uploadFileWithXhr(file, targetFolderId, onProgress) {
+  function bytesToB64Url(bytes) {
+    let bin = '';
+    const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    for (let i = 0; i < arr.length; i += 0x8000) {
+      bin += String.fromCharCode(...arr.subarray(i, i + 0x8000));
+    }
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function bytesToHex(buf) {
+    const arr = new Uint8Array(buf);
+    let out = '';
+    for (let i = 0; i < arr.length; i += 1) {
+      out += arr[i].toString(16).padStart(2, '0');
+    }
+    return out;
+  }
+
+  async function encryptFileClientSide(file, userId, fileId) {
+    const plainBuffer = await file.arrayBuffer();
+    const rawDek = crypto.getRandomValues(new Uint8Array(32));
+    const fileIv = crypto.getRandomValues(new Uint8Array(12));
+    const aad = new TextEncoder().encode(`${userId}:${fileId}`);
+    const dekKey = await crypto.subtle.importKey(
+      'raw',
+      rawDek,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['encrypt']
+    );
+    const [ciphertext, digest] = await Promise.all([
+      crypto.subtle.encrypt({ name: 'AES-GCM', iv: fileIv, additionalData: aad }, dekKey, plainBuffer),
+      crypto.subtle.digest('SHA-256', plainBuffer),
+    ]);
+    return {
+      cipherBlob: new Blob([ciphertext], { type: 'application/octet-stream' }),
+      encryptedSizeBytes: ciphertext.byteLength,
+      rawDekB64: bytesToB64Url(rawDek),
+      fileIv: bytesToB64Url(fileIv),
+      sha256Plain: bytesToHex(digest),
+    };
+  }
+
+  function putBlobToPresignedUrl(url, blob, onProgress) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('PUT', url);
+      xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+      xhr.upload.onprogress = (e) => {
+        const total = e.lengthComputable && e.total > 0 ? e.total : blob.size;
+        const loaded = Math.min(e.loaded, total);
+        if (onProgress) onProgress(loaded, total);
+      };
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) resolve();
+        else reject(new Error(`Direct R2 PUT failed (HTTP ${xhr.status})`));
+      };
+      xhr.onerror = () => reject(new Error('Direct R2 network/CORS error'));
+      xhr.send(blob);
+    });
+  }
+
+  function uploadFileProxyXhr(file, targetFolderId, onProgress) {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       xhr.open('POST', `${API_BASE}/api/files/upload`);
@@ -1128,6 +1283,43 @@
     });
   }
 
+  async function uploadFileWithXhr(file, targetFolderId, onProgress) {
+    if (window.crypto?.subtle && file.size > 0) {
+      try {
+        const presign = await apiFetch('/api/files/presign', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sizeBytes: file.size }),
+        });
+        if (presign?.mode === 'direct' && presign.uploadUrl) {
+          const encData = await encryptFileClientSide(file, presign.userId, presign.fileId);
+          await putBlobToPresignedUrl(presign.uploadUrl, encData.cipherBlob, onProgress);
+          return await apiFetch('/api/files/commit', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              fileId: presign.fileId,
+              r2Key: presign.r2Key,
+              name: file.name || 'file',
+              mimeType: file.type || 'application/octet-stream',
+              sizeBytes: file.size,
+              encryptedSizeBytes: encData.encryptedSizeBytes,
+              folderId: targetFolderId || null,
+              rawDekB64: encData.rawDekB64,
+              fileIv: encData.fileIv,
+              sha256Plain: encData.sha256Plain,
+            }),
+          });
+        }
+      } catch (err) {
+        if (err && /quota|exceeds|401|unauthorized/i.test(String(err.message || ''))) {
+          throw err;
+        }
+      }
+    }
+    return uploadFileProxyXhr(file, targetFolderId, onProgress);
+  }
+
   async function runWithConcurrency(items, limit, worker) {
     const queue = Array.from(items);
     const workers = Array.from({ length: Math.min(limit, queue.length) }, async () => {
@@ -1142,7 +1334,7 @@
   const bgUploadQueue = [];
   let bgActiveWorkers = 0;
   let bgPendingBatchCount = 0;
-  const BG_UPLOAD_CONCURRENCY = 6;
+  const BG_UPLOAD_CONCURRENCY = 2;
 
   function createQueuedUploadItem(file, targetFolderId = null) {
     const tempId = `up-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -1171,11 +1363,18 @@
         uploadItem.percent = total > 0 ? Math.round((loaded / total) * 100) : 100;
         updateUploadingCardDom(uploadItem);
       });
-      if (res?.file?.id && uploadItem.thumbUrl) {
-        thumbCache.set(res.file.id, uploadItem.thumbUrl);
+      if (res?.file?.id && isThumbSupported(file.type, file.name)) {
+        const isVid = isPreviewableVideo(file.type, file.name);
+        if (uploadItem.thumbUrl) thumbCache.set(res.file.id, uploadItem.thumbUrl);
         generateClientThumbnailBlob(file)
           .then((thumbBlob) => {
             if (!thumbBlob) return;
+            if (!uploadItem.thumbUrl) {
+              const tUrl = URL.createObjectURL(thumbBlob);
+              thumbCache.set(res.file.id, tUrl);
+              const target = document.querySelector(`[data-thumb-id="${CSS.escape(res.file.id)}"]`);
+              if (target) target.innerHTML = renderThumbMarkup(tUrl, file.name, isVid);
+            }
             const fd = new FormData();
             fd.append('thumb', thumbBlob, 'thumb.webp');
             return apiFetch(`/api/files/${encodeURIComponent(res.file.id)}/thumb`, { method: 'POST', body: fd });
@@ -1602,14 +1801,156 @@
     }
   }
 
-  async function previewFile(file) {
+  const viewerState = {
+    file: null,
+    pushedHistory: false,
+    zoom: 1,
+    rotate: 0,
+    textWrap: false,
+    jsonPretty: true,
+    csvTable: true,
+  };
+
+  function getFileExtLabel(file) {
+    const name = String(file?.name || '');
+    const dot = name.lastIndexOf('.');
+    if (dot > 0 && dot < name.length - 1) {
+      return name.slice(dot + 1, dot + 7).toUpperCase();
+    }
+    const mime = String(file?.mime_type || '').toLowerCase();
+    if (mime.startsWith('image/')) return 'IMG';
+    if (mime.startsWith('video/')) return 'VIDEO';
+    if (mime.startsWith('audio/')) return 'AUDIO';
+    if (mime === 'application/pdf') return 'PDF';
+    if (mime.startsWith('text/')) return 'TEXT';
+    return 'FILE';
+  }
+
+  function parseCsvRows(text, maxRows = 300) {
+    const rows = [];
+    let row = [];
+    let cell = '';
+    let inQuotes = false;
+    for (let i = 0; i < text.length && rows.length < maxRows; i += 1) {
+      const ch = text[i];
+      if (inQuotes) {
+        if (ch === '"' && text[i + 1] === '"') {
+          cell += '"';
+          i += 1;
+        } else if (ch === '"') {
+          inQuotes = false;
+        } else {
+          cell += ch;
+        }
+      } else if (ch === '"') {
+        inQuotes = true;
+      } else if (ch === ',') {
+        row.push(cell);
+        cell = '';
+      } else if (ch === '\n' || ch === '\r') {
+        if (ch === '\r' && text[i + 1] === '\n') i += 1;
+        row.push(cell);
+        rows.push(row);
+        row = [];
+        cell = '';
+      } else {
+        cell += ch;
+      }
+    }
+    if ((cell.length || row.length) && rows.length < maxRows) {
+      row.push(cell);
+      rows.push(row);
+    }
+    return rows;
+  }
+
+  function closeFileViewer(opts = {}) {
+    const { fromPopstate = false } = opts;
+    revokeActivePreview();
+    state.previewFileId = null;
+    viewerState.file = null;
+    if ($('viewerContent')) $('viewerContent').innerHTML = '';
+    if ($('viewerToolbar')) {
+      $('viewerToolbar').innerHTML = '';
+      $('viewerToolbar').classList.add('hidden');
+    }
+    $('fileViewerPage')?.classList.add('hidden');
+    $('appShell')?.classList.remove('hidden');
+    if (!state.shareMode) $('mobileFabNew')?.classList.remove('hidden');
+    document.title = 'Spac2 File';
+
+    if (!fromPopstate) {
+      if (viewerState.pushedHistory) {
+        viewerState.pushedHistory = false;
+        history.back();
+      } else {
+        syncInternalUrl(state.shareMode ? state.shareMode.currentFolderId : state.folderId, null, false);
+      }
+    } else {
+      viewerState.pushedHistory = false;
+    }
+  }
+
+  async function resolveFileById(fileId) {
+    const local = state.files.find((x) => x.id === fileId);
+    if (local) return local;
+    if (state.shareMode) return null;
+    try {
+      const data = await apiFetch(`/api/files/${encodeURIComponent(fileId)}`);
+      return data?.file || null;
+    } catch {
+      return null;
+    }
+  }
+
+  async function previewFile(file, opts = {}) {
+    if (!file) return;
     revokeActivePreview();
     state.previewFileId = file.id;
-    syncInternalUrl(state.shareMode ? state.shareMode.currentFolderId : state.folderId, file.id, false);
-    $('previewTitle').textContent = file.name;
-    const body = $('previewBody');
-    body.innerHTML = '<p class="muted">Decrypting preview...</p>';
-    $('previewModal').classList.remove('hidden');
+    viewerState.file = file;
+    viewerState.zoom = 1;
+    viewerState.rotate = 0;
+
+    const pushHistory = opts.pushHistory !== false;
+    if (pushHistory) viewerState.pushedHistory = true;
+    syncInternalUrl(state.shareMode ? state.shareMode.currentFolderId : state.folderId, file.id, pushHistory);
+
+    const page = $('fileViewerPage');
+    const content = $('viewerContent');
+    const toolbar = $('viewerToolbar');
+    if (!page || !content) return;
+
+    $('appShell')?.classList.add('hidden');
+    $('mobileFabNew')?.classList.add('hidden');
+    page.classList.remove('hidden');
+    document.title = `${file.name} — Spac2 File`;
+
+    $('viewerTypeBadge').textContent = getFileExtLabel(file);
+    $('viewerFileName').textContent = file.name;
+    $('viewerFileName').title = file.name;
+    $('viewerFileMeta').textContent = `${formatBytes(file.size_bytes)} • ${file.mime_type || 'Encrypted file'}`;
+    if ($('btnViewerShare')) $('btnViewerShare').classList.toggle('hidden', Boolean(state.shareMode));
+
+    const idx = state.files.findIndex((x) => x.id === file.id);
+    if (idx !== -1 && state.files.length > 1) {
+      $('viewerNavGroup')?.classList.remove('hidden');
+      $('viewerCounter').textContent = `${idx + 1} / ${state.files.length}`;
+      if ($('btnViewerPrev')) $('btnViewerPrev').disabled = idx <= 0;
+      if ($('btnViewerNext')) $('btnViewerNext').disabled = idx >= state.files.length - 1;
+    } else {
+      $('viewerNavGroup')?.classList.add('hidden');
+    }
+
+    if (toolbar) {
+      toolbar.innerHTML = '';
+      toolbar.classList.add('hidden');
+    }
+    content.innerHTML = `
+      <div class="viewer-loading">
+        <div class="viewer-spinner"></div>
+        <span>Decrypting file...</span>
+      </div>
+    `;
 
     const token = getAuthToken();
     const dlUrl = state.shareMode
@@ -1617,21 +1958,81 @@
         ? `${API_BASE}/api/shares/${encodeURIComponent(state.shareMode.token)}/download?inline=1`
         : `${API_BASE}/api/shares/${encodeURIComponent(state.shareMode.token)}/download?fileId=${encodeURIComponent(file.id)}&inline=1`)
       : `${API_BASE}/api/files/${encodeURIComponent(file.id)}/download?inline=1`;
-    const res = await fetch(dlUrl, {
-      headers: state.shareMode ? {} : { Authorization: `Bearer ${token}` },
-    });
-    if (!res.ok) {
-      body.innerHTML = '<p class="muted">Unable to decrypt preview.</p>';
+
+    let res;
+    try {
+      res = await fetch(dlUrl, {
+        headers: state.shareMode ? {} : { Authorization: `Bearer ${token}` },
+      });
+    } catch {
+      res = null;
+    }
+    if (!res || !res.ok) {
+      content.innerHTML = `
+        <div class="viewer-binary-card">
+          <h2 class="viewer-binary-name">Unable to decrypt preview</h2>
+          <p class="muted">Please check your connection or try downloading the file directly.</p>
+          <button type="button" class="ios-btn-primary" id="viewerRetryBtn">Try Download</button>
+        </div>
+      `;
+      $('viewerRetryBtn')?.addEventListener('click', () => downloadFile(file.id, file.name).catch((e) => showToast(e.message)));
       return;
     }
+    if (state.previewFileId !== file.id) return;
 
     const mime = (file.mime_type || '').toLowerCase();
     const lowerName = (file.name || '').toLowerCase();
 
     if (isPreviewableImage(mime, lowerName)) {
       const blob = await res.blob();
+      if (state.previewFileId !== file.id) return;
       activePreviewBlobUrl = URL.createObjectURL(blob);
-      body.innerHTML = `<img src="${activePreviewBlobUrl}" alt="${escapeHtml(file.name)}" />`;
+      content.innerHTML = `
+        <div class="viewer-image-wrap" id="viewerImageWrap">
+          <img id="viewerImgEl" src="${activePreviewBlobUrl}" alt="${escapeHtml(file.name)}" />
+        </div>
+      `;
+      const imgEl = $('viewerImgEl');
+      const applyTransform = () => {
+        if (!imgEl) return;
+        imgEl.style.transform = `scale(${viewerState.zoom}) rotate(${viewerState.rotate}deg)`;
+        imgEl.classList.toggle('zoomed', viewerState.zoom > 1);
+        const pct = $('viewerZoomPct');
+        if (pct) pct.textContent = `${Math.round(viewerState.zoom * 100)}%`;
+      };
+      imgEl?.addEventListener('click', () => {
+        viewerState.zoom = viewerState.zoom > 1 ? 1 : 2;
+        applyTransform();
+      });
+      $('viewerImageWrap')?.addEventListener('wheel', (ev) => {
+        if (!ev.ctrlKey && !ev.metaKey) return;
+        ev.preventDefault();
+        const delta = ev.deltaY < 0 ? 0.2 : -0.2;
+        viewerState.zoom = Math.min(4, Math.max(0.25, Number((viewerState.zoom + delta).toFixed(2))));
+        applyTransform();
+      }, { passive: false });
+
+      if (toolbar) {
+        toolbar.innerHTML = `
+          <button type="button" class="ios-icon-btn sm" id="vZoomOut" title="Zoom out" aria-label="Zoom out">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </button>
+          <span class="viewer-toolbar-val" id="viewerZoomPct">100%</span>
+          <button type="button" class="ios-icon-btn sm" id="vZoomIn" title="Zoom in" aria-label="Zoom in">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </button>
+          <button type="button" class="ios-icon-btn sm" id="vRotate" title="Rotate 90°" aria-label="Rotate">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+          </button>
+          <button type="button" class="viewer-chip-btn" id="vZoomReset">Reset</button>
+        `;
+        toolbar.classList.remove('hidden');
+        $('vZoomOut').onclick = () => { viewerState.zoom = Math.max(0.25, Number((viewerState.zoom - 0.25).toFixed(2))); applyTransform(); };
+        $('vZoomIn').onclick = () => { viewerState.zoom = Math.min(4, Number((viewerState.zoom + 0.25).toFixed(2))); applyTransform(); };
+        $('vRotate').onclick = () => { viewerState.rotate = (viewerState.rotate + 90) % 360; applyTransform(); };
+        $('vZoomReset').onclick = () => { viewerState.zoom = 1; viewerState.rotate = 0; applyTransform(); };
+      }
+
       if (!state.shareMode && !thumbCache.has(file.id)) {
         generateClientThumbnailBlob(new File([blob], file.name, { type: blob.type || mime || 'image/png' }))
           .then((thumbBlob) => {
@@ -1648,22 +2049,148 @@
       }
     } else if (mime.startsWith('video/') || /\.(mp4|webm|mov|m4v|mkv|ogv)$/i.test(lowerName)) {
       const blob = await res.blob();
+      if (state.previewFileId !== file.id) return;
       activePreviewBlobUrl = URL.createObjectURL(blob);
-      body.innerHTML = `<video controls playsinline autoplay src="${activePreviewBlobUrl}" style="max-width:100%;max-height:65vh;border-radius:14px;background:#000;"></video>`;
+      content.innerHTML = `
+        <div class="viewer-video-wrap">
+          <video controls playsinline autoplay src="${activePreviewBlobUrl}"></video>
+        </div>
+      `;
+      if (!state.shareMode && !thumbCache.has(file.id)) {
+        generateClientThumbnailBlob(new File([blob], file.name, { type: blob.type || mime || 'video/mp4' }))
+          .then((thumbBlob) => {
+            if (!thumbBlob) return;
+            const thumbUrl = URL.createObjectURL(thumbBlob);
+            thumbCache.set(file.id, thumbUrl);
+            const target = document.querySelector(`[data-thumb-id="${CSS.escape(file.id)}"]`);
+            if (target) target.innerHTML = renderThumbMarkup(thumbUrl, file.name, true);
+            const fd = new FormData();
+            fd.append('thumb', thumbBlob, 'thumb.webp');
+            return apiFetch(`/api/files/${encodeURIComponent(file.id)}/thumb`, { method: 'POST', body: fd });
+          })
+          .catch(() => {});
+      }
     } else if (mime.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|aac|flac|opus)$/i.test(lowerName)) {
       const blob = await res.blob();
+      if (state.previewFileId !== file.id) return;
       activePreviewBlobUrl = URL.createObjectURL(blob);
-      body.innerHTML = `<audio controls autoplay src="${activePreviewBlobUrl}" style="width:100%;max-width:440px;"></audio>`;
+      content.innerHTML = `
+        <div class="viewer-audio-card">
+          <div class="viewer-audio-art">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+          </div>
+          <h2 class="viewer-audio-title">${escapeHtml(file.name)}</h2>
+          <p class="muted">${formatBytes(file.size_bytes)}</p>
+          <audio controls autoplay src="${activePreviewBlobUrl}"></audio>
+        </div>
+      `;
     } else if (mime === 'application/pdf' || lowerName.endsWith('.pdf')) {
       const blob = await res.blob();
+      if (state.previewFileId !== file.id) return;
       const pdfBlob = blob.type === 'application/pdf' ? blob : new Blob([blob], { type: 'application/pdf' });
       activePreviewBlobUrl = URL.createObjectURL(pdfBlob);
-      body.innerHTML = `<iframe src="${activePreviewBlobUrl}" title="${escapeHtml(file.name)}" style="width:100%;height:66vh;border:none;border-radius:14px;background:#fff;"></iframe>`;
-    } else if (mime.startsWith('text/') || mime === 'image/svg+xml' || /\.(md|json|js|ts|html|css|txt|svg|py|sql|csv|xml|log|yml|yaml|sh|env)$/i.test(lowerName)) {
-      const text = await res.text();
-      body.innerHTML = `<pre>${escapeHtml(text.slice(0, 50000))}</pre>`;
+      content.innerHTML = `
+        <div class="viewer-pdf-wrap">
+          <iframe class="viewer-pdf-frame" src="${activePreviewBlobUrl}" title="${escapeHtml(file.name)}"></iframe>
+        </div>
+      `;
+      if (toolbar) {
+        toolbar.innerHTML = `
+          <a class="viewer-chip-btn" href="${activePreviewBlobUrl}" target="_blank" rel="noopener">Open in New Tab</a>
+        `;
+        toolbar.classList.remove('hidden');
+      }
+    } else if (
+      mime.startsWith('text/') ||
+      mime === 'application/json' ||
+      mime === 'image/svg+xml' ||
+      /\.(md|json|js|ts|jsx|tsx|html|css|txt|svg|py|sql|csv|xml|log|yml|yaml|sh|env|ini|conf)$/i.test(lowerName)
+    ) {
+      const rawText = await res.text();
+      if (state.previewFileId !== file.id) return;
+      const isJson = mime === 'application/json' || lowerName.endsWith('.json');
+      const isCsv = mime === 'text/csv' || lowerName.endsWith('.csv');
+      const clipped = rawText.slice(0, 120000);
+      const lineCount = clipped.split('\n').length;
+
+      const renderTextBody = () => {
+        const bodyEl = $('viewerCodeBody');
+        if (!bodyEl) return;
+        if (isCsv && viewerState.csvTable) {
+          const rows = parseCsvRows(clipped);
+          if (rows.length) {
+            const head = rows[0].map((c) => `<th>${escapeHtml(c)}</th>`).join('');
+            const bodyRows = rows.slice(1).map((r) => `<tr>${r.map((c) => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`).join('');
+            bodyEl.innerHTML = `<div class="viewer-csv-wrap"><table class="viewer-csv-table"><thead><tr>${head}</tr></thead><tbody>${bodyRows}</tbody></table></div>`;
+            return;
+          }
+        }
+        let displayText = clipped;
+        if (isJson && viewerState.jsonPretty) {
+          try { displayText = JSON.stringify(JSON.parse(clipped), null, 2); } catch {}
+        }
+        bodyEl.innerHTML = `<pre class="viewer-code-pre ${viewerState.textWrap ? 'wrap' : ''}">${escapeHtml(displayText)}</pre>`;
+      };
+
+      content.innerHTML = `
+        <div class="viewer-code-card">
+          <div class="viewer-code-head">
+            <span>${lineCount.toLocaleString()} lines • ${formatBytes(file.size_bytes)}${rawText.length > 120000 ? ' (preview truncated)' : ''}</span>
+            <div class="viewer-code-actions">
+              ${isJson ? `<button type="button" class="viewer-chip-btn ${viewerState.jsonPretty ? 'active' : ''}" id="vTogglePretty">Format JSON</button>` : ''}
+              ${isCsv ? `<button type="button" class="viewer-chip-btn ${viewerState.csvTable ? 'active' : ''}" id="vToggleCsv">Table View</button>` : ''}
+              <button type="button" class="viewer-chip-btn ${viewerState.textWrap ? 'active' : ''}" id="vToggleWrap">Wrap</button>
+              <button type="button" class="viewer-chip-btn" id="vCopyCode">Copy</button>
+            </div>
+          </div>
+          <div id="viewerCodeBody" style="display:flex;flex:1 1 auto;min-height:0;"></div>
+        </div>
+      `;
+      renderTextBody();
+
+      $('vToggleWrap')?.addEventListener('click', (ev) => {
+        viewerState.textWrap = !viewerState.textWrap;
+        ev.currentTarget.classList.toggle('active', viewerState.textWrap);
+        renderTextBody();
+      });
+      $('vTogglePretty')?.addEventListener('click', (ev) => {
+        viewerState.jsonPretty = !viewerState.jsonPretty;
+        ev.currentTarget.classList.toggle('active', viewerState.jsonPretty);
+        renderTextBody();
+      });
+      $('vToggleCsv')?.addEventListener('click', (ev) => {
+        viewerState.csvTable = !viewerState.csvTable;
+        ev.currentTarget.classList.toggle('active', viewerState.csvTable);
+        renderTextBody();
+      });
+      $('vCopyCode')?.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(clipped);
+          showToast('Copied text to clipboard');
+        } catch {
+          showToast('Copy failed');
+        }
+      });
     } else {
-      body.innerHTML = `<p class="muted">Encrypted ${escapeHtml(file.mime_type || 'binary')} file (${formatBytes(file.size_bytes)}). Tap Download to save.</p>`;
+      content.innerHTML = `
+        <div class="viewer-binary-card">
+          <div class="viewer-binary-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+          </div>
+          <h2 class="viewer-binary-name">${escapeHtml(file.name)}</h2>
+          <div class="viewer-binary-specs">
+            <div><span>Type</span><strong>${escapeHtml(file.mime_type || 'Binary file')}</strong></div>
+            <div><span>Size</span><strong>${formatBytes(file.size_bytes)}</strong></div>
+            <div><span>Encryption</span><strong>AES-256-GCM</strong></div>
+            ${file.sha256_plain ? `<div><span>SHA-256</span><strong>${escapeHtml(file.sha256_plain.slice(0, 16))}…</strong></div>` : ''}
+          </div>
+          <button type="button" class="ios-btn-primary viewer-dl-btn" id="vBinaryDownload">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span>Download File</span>
+          </button>
+        </div>
+      `;
+      $('vBinaryDownload')?.addEventListener('click', () => downloadFile(file.id, file.name).catch((e) => showToast(e.message)));
     }
   }
 
@@ -2431,18 +2958,61 @@
       }
     };
 
-    $('btnPreviewDownload').onclick = () => {
-      const f = state.files.find((x) => x.id === state.previewFileId);
-      if (f) downloadFile(f.id, f.name).catch((err) => showToast(err.message));
-    };
+    if ($('btnViewerBack')) {
+      $('btnViewerBack').onclick = () => closeFileViewer({ fromPopstate: false });
+    }
+    if ($('btnViewerDownload')) {
+      $('btnViewerDownload').onclick = () => {
+        const f = viewerState.file || state.files.find((x) => x.id === state.previewFileId);
+        if (f) downloadFile(f.id, f.name).catch((err) => showToast(err.message));
+      };
+    }
+    if ($('btnViewerCopyLink')) {
+      $('btnViewerCopyLink').onclick = async () => {
+        const f = viewerState.file || state.files.find((x) => x.id === state.previewFileId);
+        if (!f) return;
+        const url = state.shareMode ? location.href : buildInternalItemUrl('file', f.id);
+        try {
+          await navigator.clipboard.writeText(url);
+          showToast('File link copied');
+        } catch {
+          showToast('Unable to copy link');
+        }
+      };
+    }
+    if ($('btnViewerShare')) {
+      $('btnViewerShare').onclick = () => {
+        const f = viewerState.file || state.files.find((x) => x.id === state.previewFileId);
+        if (f && !state.shareMode) createShareLink('file', f.id).catch((err) => showToast(err.message));
+      };
+    }
+    if ($('btnViewerPrev')) {
+      $('btnViewerPrev').onclick = () => {
+        const idx = state.files.findIndex((x) => x.id === state.previewFileId);
+        if (idx > 0) previewFile(state.files[idx - 1], { pushHistory: false }).catch(() => {});
+      };
+    }
+    if ($('btnViewerNext')) {
+      $('btnViewerNext').onclick = () => {
+        const idx = state.files.findIndex((x) => x.id === state.previewFileId);
+        if (idx !== -1 && idx < state.files.length - 1) {
+          previewFile(state.files[idx + 1], { pushHistory: false }).catch(() => {});
+        }
+      };
+    }
+    document.addEventListener('keydown', (e) => {
+      if ($('fileViewerPage')?.classList.contains('hidden')) return;
+      if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
+      if (e.key === 'Escape') {
+        closeFileViewer({ fromPopstate: false });
+      } else if (e.key === 'ArrowLeft') {
+        $('btnViewerPrev')?.click();
+      } else if (e.key === 'ArrowRight') {
+        $('btnViewerNext')?.click();
+      }
+    });
 
     const closeModalById = (id) => {
-      if (id === 'previewModal') {
-        revokeActivePreview();
-        state.previewFileId = null;
-        syncInternalUrl(state.shareMode ? state.shareMode.currentFolderId : state.folderId, null, false);
-        $('previewBody').innerHTML = '';
-      }
       $(id)?.classList.add('hidden');
     };
 
@@ -3069,11 +3639,20 @@
 
     window.addEventListener('popstate', () => {
       const p = new URLSearchParams(location.search);
-      if (state.shareMode) {
-        loadSharedFolder(p.get('folder') || null, false);
+      if (state.shareMode) return;
+      if (!state.user) return;
+
+      const popFile = p.get('file');
+      if (popFile) {
+        resolveFileById(popFile).then((f) => {
+          if (f) previewFile(f, { pushHistory: false }).catch(() => {});
+        });
         return;
       }
-      if (!state.user) return;
+      if (!$('fileViewerPage')?.classList.contains('hidden')) {
+        closeFileViewer({ fromPopstate: true });
+      }
+
       state.view = 'all';
       state.folderId = p.get('folder') || null;
       loadItems();
@@ -3083,8 +3662,8 @@
     if (ok) {
       await loadItems();
       if (initFile) {
-        const targetFile = state.files.find((x) => x.id === initFile);
-        if (targetFile) previewFile(targetFile).catch(() => {});
+        const targetFile = await resolveFileById(initFile);
+        if (targetFile) previewFile(targetFile, { pushHistory: false }).catch(() => {});
       }
     } else {
       await clearIdbCache();

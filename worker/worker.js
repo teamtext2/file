@@ -456,6 +456,98 @@ async function encryptFileForR2(env, userId, fileId, plainBuffer, opts = {}) {
   };
 }
 
+async function wrapRawDekForUser(env, userId, fileId, rawDekBytes, kek) {
+  const userKek = kek || (await getOrCreateUserKek(env, userId));
+  const dekIv = crypto.getRandomValues(new Uint8Array(12));
+  const aad = enc.encode(`${userId}:${fileId}`);
+  const wrapped = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv: dekIv, additionalData: aad },
+    userKek,
+    rawDekBytes
+  );
+  return {
+    wrappedDek: toB64Url(wrapped),
+    dekIv: toB64Url(dekIv),
+  };
+}
+
+async function hmacSha256Bytes(keyBytes, msg) {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    keyBytes,
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const sig = await crypto.subtle.sign("HMAC", key, typeof msg === "string" ? enc.encode(msg) : msg);
+  return new Uint8Array(sig);
+}
+
+function isDirectR2Configured(env) {
+  return Boolean(
+    env.R2_ACCESS_KEY_ID &&
+    env.R2_SECRET_ACCESS_KEY &&
+    (env.R2_ACCOUNT_ID || env.R2_S3_ENDPOINT)
+  );
+}
+
+async function createR2PresignedPutUrl(env, objectKey, expiresSec = 900) {
+  const accessKeyId = String(env.R2_ACCESS_KEY_ID || "").trim();
+  const secretAccessKey = String(env.R2_SECRET_ACCESS_KEY || "").trim();
+  const bucketName = String(env.R2_BUCKET_NAME || "spac2file").trim();
+  let host = "";
+  if (env.R2_S3_ENDPOINT) {
+    host = String(env.R2_S3_ENDPOINT).replace(/^https?:\/\//i, "").replace(/\/+$/, "");
+  } else {
+    host = `${String(env.R2_ACCOUNT_ID || "").trim()}.r2.cloudflarestorage.com`;
+  }
+
+  const now = new Date();
+  const pad2 = (n) => String(n).padStart(2, "0");
+  const dateStamp = `${now.getUTCFullYear()}${pad2(now.getUTCMonth() + 1)}${pad2(now.getUTCDate())}`;
+  const amzDate = `${dateStamp}T${pad2(now.getUTCHours())}${pad2(now.getUTCMinutes())}${pad2(now.getUTCSeconds())}Z`;
+  const credentialScope = `${dateStamp}/auto/s3/aws4_request`;
+
+  const encodedPath = `/${bucketName}/${objectKey.split("/").map((s) => encodeURIComponent(s)).join("/")}`;
+  const queryParams = [
+    ["X-Amz-Algorithm", "AWS4-HMAC-SHA256"],
+    ["X-Amz-Credential", `${accessKeyId}/${credentialScope}`],
+    ["X-Amz-Date", amzDate],
+    ["X-Amz-Expires", String(expiresSec)],
+    ["X-Amz-SignedHeaders", "host"],
+  ];
+  const canonicalQuery = queryParams
+    .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
+    .join("&");
+
+  const canonicalRequest = [
+    "PUT",
+    encodedPath,
+    canonicalQuery,
+    `host:${host}`,
+    "",
+    "host",
+    "UNSIGNED-PAYLOAD",
+  ].join("\n");
+
+  const reqDigest = await crypto.subtle.digest("SHA-256", enc.encode(canonicalRequest));
+  const stringToSign = [
+    "AWS4-HMAC-SHA256",
+    amzDate,
+    credentialScope,
+    toHex(reqDigest),
+  ].join("\n");
+
+  const kDate = await hmacSha256Bytes(enc.encode(`AWS4${secretAccessKey}`), dateStamp);
+  const kRegion = await hmacSha256Bytes(kDate, "auto");
+  const kService = await hmacSha256Bytes(kRegion, "s3");
+  const kSigning = await hmacSha256Bytes(kService, "aws4_request");
+  const sigBytes = await hmacSha256Bytes(kSigning, stringToSign);
+  const signature = toHex(sigBytes);
+
+  return `https://${host}${encodedPath}?${canonicalQuery}&X-Amz-Signature=${signature}`;
+}
+
 async function decryptFileFromR2(env, fileRow) {
   const obj = await env.FILE_BUCKET.get(fileRow.r2_key);
   if (!obj) return null;
@@ -1244,6 +1336,143 @@ export default {
         return jsonRes(request, { ok: true });
       }
 
+      // POST /api/files/presign (Issue Direct-to-R2 Presigned PUT URL for client-side encrypted upload)
+      if (path === "/api/files/presign" && method === "POST") {
+        const body = await request.json().catch(() => ({}));
+        const sizeBytes = Number(body.sizeBytes || 0);
+        const maxBytes = Number(env.MAX_FILE_SIZE_BYTES || DEFAULT_MAX_FILE_BYTES);
+        const quotaBytes = Number(env.FREE_QUOTA_BYTES || DEFAULT_FREE_QUOTA_BYTES);
+
+        if (!Number.isFinite(sizeBytes) || sizeBytes <= 0) {
+          return errRes(request, 400, "Invalid file size");
+        }
+        if (sizeBytes > maxBytes) {
+          return errRes(request, 413, `File exceeds ${Math.round(maxBytes / 1048576)}MB limit`);
+        }
+
+        const usedBytes = await getUserUsedBytes(env, uid);
+        if (usedBytes + sizeBytes > quotaBytes) {
+          return errRes(
+            request,
+            413,
+            "Storage quota exceeded (1 GB free limit). Upgrade your plan at spac2.com/acc."
+          );
+        }
+
+        if (!isDirectR2Configured(env)) {
+          return jsonRes(request, { ok: true, mode: "proxy" });
+        }
+
+        const fileId = crypto.randomUUID();
+        const r2Key = `vault/${uid}/${fileId}.enc`;
+        const uploadUrl = await createR2PresignedPutUrl(env, r2Key, 900);
+        return jsonRes(request, {
+          ok: true,
+          mode: "direct",
+          userId: uid,
+          fileId,
+          r2Key,
+          uploadUrl,
+        });
+      }
+
+      // POST /api/files/commit (Finalize Direct-to-R2 client-encrypted upload in D1)
+      if (path === "/api/files/commit" && method === "POST") {
+        const body = await request.json().catch(() => ({}));
+        const fileId = String(body.fileId || "").trim();
+        const r2Key = String(body.r2Key || "").trim();
+        const expectedKey = `vault/${uid}/${fileId}.enc`;
+        if (!fileId || r2Key !== expectedKey) {
+          return errRes(request, 400, "Invalid fileId or r2Key");
+        }
+
+        const sizeBytes = Number(body.sizeBytes || 0);
+        const maxBytes = Number(env.MAX_FILE_SIZE_BYTES || DEFAULT_MAX_FILE_BYTES);
+        const quotaBytes = Number(env.FREE_QUOTA_BYTES || DEFAULT_FREE_QUOTA_BYTES);
+        if (!Number.isFinite(sizeBytes) || sizeBytes <= 0 || sizeBytes > maxBytes) {
+          return errRes(request, 400, "Invalid sizeBytes");
+        }
+
+        const rawDekB64 = String(body.rawDekB64 || "");
+        const fileIv = String(body.fileIv || "");
+        if (!rawDekB64 || !fileIv) {
+          return errRes(request, 400, "Missing encryption metadata");
+        }
+
+        const [headObj, kek, usedBytes] = await Promise.all([
+          env.FILE_BUCKET.head(r2Key),
+          getOrCreateUserKek(env, uid),
+          getUserUsedBytes(env, uid),
+        ]);
+        if (!headObj) {
+          return errRes(request, 400, "Encrypted object not found in R2");
+        }
+        if (usedBytes + sizeBytes > quotaBytes) {
+          await deleteR2KeysInBatches(env, [r2Key]).catch(() => {});
+          return errRes(
+            request,
+            413,
+            "Storage quota exceeded (1 GB free limit). Upgrade your plan at spac2.com/acc."
+          );
+        }
+
+        const rawDekBytes = fromB64Url(rawDekB64);
+        if (rawDekBytes.byteLength !== 32) {
+          return errRes(request, 400, "Invalid DEK length");
+        }
+
+        const wrapped = await wrapRawDekForUser(env, uid, fileId, rawDekBytes, kek);
+        const safeName = sanitizeName(body.name, "file");
+        const mimeType = String(body.mimeType || "application/octet-stream").slice(0, 180);
+        const folderId = body.folderId ? String(body.folderId) : null;
+        const sha256Plain = String(body.sha256Plain || "").slice(0, 64);
+        const encSizeBytes = Number(headObj.size || body.encryptedSizeBytes || sizeBytes);
+
+        try {
+          await env.DB.prepare(
+            `INSERT INTO file_items (
+              id, user_id, folder_id, name, mime_type, size_bytes, encrypted_size_bytes,
+              r2_key, wrapped_dek, dek_iv, file_iv, sha256_plain
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          )
+            .bind(
+              fileId,
+              uid,
+              folderId,
+              safeName,
+              mimeType,
+              sizeBytes,
+              encSizeBytes,
+              r2Key,
+              wrapped.wrappedDek,
+              wrapped.dekIv,
+              fileIv,
+              sha256Plain
+            )
+            .run();
+        } catch (dbErr) {
+          await deleteR2KeysInBatches(env, [r2Key]).catch(() => {});
+          throw dbErr;
+        }
+        adjustUserQuotaCache(uid, sizeBytes);
+
+        return jsonRes(
+          request,
+          {
+            ok: true,
+            file: {
+              id: fileId,
+              folder_id: folderId,
+              name: safeName,
+              mime_type: mimeType,
+              size_bytes: sizeBytes,
+              sha256_plain: sha256Plain,
+            },
+          },
+          201
+        );
+      }
+
       // POST /api/files/upload (Fast raw binary or Multipart -> Parallel AES-256-GCM Encrypt -> R2 + D1)
       if (path === "/api/files/upload" && method === "POST") {
         const reqContentType = (request.headers.get("Content-Type") || "").toLowerCase();
@@ -1432,6 +1661,21 @@ export default {
           .run();
 
         return jsonRes(request, { ok: true });
+      }
+
+      // GET /api/files/:id (File metadata for direct SPA ?file= links)
+      if (path.startsWith("/api/files/") && !path.endsWith("/download") && !path.endsWith("/thumb") && method === "GET") {
+        const id = decodeURIComponent(path.slice("/api/files/".length));
+        const fileRow = await env.DB.prepare(
+          `SELECT id, folder_id, name, mime_type, size_bytes, encrypted_size_bytes,
+                  sha256_plain, is_starred, is_trashed, created_at, updated_at,
+                  CASE WHEN thumb_r2_key IS NOT NULL THEN 1 ELSE 0 END AS has_thumb
+           FROM file_items WHERE id = ? AND user_id = ?`
+        )
+          .bind(id, uid)
+          .first();
+        if (!fileRow) return errRes(request, 404, "File not found");
+        return jsonRes(request, { ok: true, file: fileRow });
       }
 
       // GET /api/files/:id/download

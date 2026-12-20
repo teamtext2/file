@@ -58,7 +58,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/file.css?v=20261219s" />
+  <link rel="stylesheet" href="css/file.css?v=20261221b" />
   <!-- Google tag (gtag.js) -->
   <script async src="https://www.googletagmanager.com/gtag/js?id=G-JCMEMFLZ14"></script>
   <script>
@@ -296,24 +296,50 @@
     </div>
   </div>
 
-  <!-- Preview iOS Sheet -->
-  <div id="previewModal" class="modal-backdrop hidden">
-    <div class="modal-card wide ios-sheet">
-      <div class="sheet-handle"></div>
-      <div class="modal-head">
-        <h3 id="previewTitle">Preview</h3>
-        <div class="row-gap">
-          <button type="button" id="btnPreviewDownload" class="ios-btn-primary" aria-label="Download" title="Download">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-          </button>
-          <button type="button" class="ios-icon-btn sm" data-close="previewModal" aria-label="Close">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-          </button>
+  <!-- Dedicated SPA File Viewer Page (?file=ID) -->
+  <section id="fileViewerPage" class="file-viewer-page hidden" aria-label="File Viewer">
+    <header class="viewer-topbar">
+      <div class="viewer-top-left">
+        <button type="button" id="btnViewerBack" class="ios-icon-btn" aria-label="Back to Drive" title="Back">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <div class="viewer-file-heading">
+          <div class="viewer-title-row">
+            <span id="viewerTypeBadge" class="viewer-type-badge">FILE</span>
+            <h1 id="viewerFileName" class="viewer-file-name">Loading...</h1>
+          </div>
+          <div id="viewerFileMeta" class="viewer-file-meta">Encrypted file</div>
         </div>
       </div>
-      <div id="previewBody" class="preview-body"></div>
-    </div>
-  </div>
+
+      <div class="viewer-top-actions">
+        <div id="viewerNavGroup" class="viewer-nav-group hidden">
+          <button type="button" id="btnViewerPrev" class="ios-icon-btn sm" aria-label="Previous file" title="Previous file">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+          <span id="viewerCounter" class="viewer-counter">1 / 1</span>
+          <button type="button" id="btnViewerNext" class="ios-icon-btn sm" aria-label="Next file" title="Next file">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
+        </div>
+        <button type="button" id="btnViewerCopyLink" class="ios-icon-btn" aria-label="Copy link" title="Copy link">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+        </button>
+        <button type="button" id="btnViewerShare" class="ios-icon-btn" aria-label="Share" title="Share link">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+        </button>
+        <button type="button" id="btnViewerDownload" class="ios-btn-primary viewer-dl-btn" aria-label="Download" title="Download">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span class="viewer-dl-label">Download</span>
+        </button>
+      </div>
+    </header>
+
+    <main id="viewerStage" class="viewer-stage">
+      <div id="viewerContent" class="viewer-content"></div>
+      <div id="viewerToolbar" class="viewer-toolbar hidden"></div>
+    </main>
+  </section>
 
   <!-- Custom Prompt / Confirm iOS Sheet -->
   <div id="actionDialogModal" class="modal-backdrop hidden">
@@ -455,6 +481,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script src="js/file.js?v=20261219u"></script>
+  <script src="js/file.js?v=20261221c"></script>
 </body>
 </html>
