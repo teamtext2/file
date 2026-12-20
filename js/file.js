@@ -518,13 +518,14 @@
         }
       }
       const usedBytes = Number(data.storage?.usedBytes || 0);
+      const trashedBytes = Number(data.storage?.trashedBytes || 0);
       const quotaBytes = Number(data.storage?.quotaBytes || 1073741824);
       const activeFiles = Number(data.storage?.fileCount || 0);
       const trashedFiles = Number(data.storage?.trashedCount || 0);
       if ($('storageText')) $('storageText').textContent = `${formatBytes(usedBytes)} / ${formatBytes(quotaBytes)}`;
       if ($('fileCountText')) {
         $('fileCountText').textContent = trashedFiles > 0
-          ? `${activeFiles} encrypted files (${trashedFiles} in Trash)`
+          ? `${activeFiles} files • ${trashedFiles} in Trash (${formatBytes(trashedBytes)})`
           : `${activeFiles} encrypted files`;
       }
       const pct = Math.min(100, (usedBytes / quotaBytes) * 100);

@@ -617,6 +617,28 @@ async function addNotification(env, userId, title, message, type = "info") {
   } catch {}
 }
 
+async function setFolderTrashedRecursive(env, userId, folderId, isTrashed) {
+  const val = isTrashed ? 1 : 0;
+  const children = await env.DB.prepare(
+    "SELECT id FROM file_folders WHERE user_id = ? AND parent_id = ?"
+  )
+    .bind(userId, folderId)
+    .all();
+  for (const ch of children.results || []) {
+    await setFolderTrashedRecursive(env, userId, ch.id, val);
+  }
+  await env.DB.prepare(
+    "UPDATE file_items SET is_trashed = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE user_id = ? AND folder_id = ?"
+  )
+    .bind(val, userId, folderId)
+    .run();
+  await env.DB.prepare(
+    "UPDATE file_folders SET is_trashed = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE user_id = ? AND id = ?"
+  )
+    .bind(val, userId, folderId)
+    .run();
+}
+
 function sanitizeName(name, fallback = "Untitled") {
   const cleaned = String(name || "")
     .replace(/[\\/:*?"<>|\x00-\x1f]/g, "_")
@@ -1169,7 +1191,8 @@ export default {
 
         const usage = await env.DB.prepare(
           `SELECT
-            COALESCE(SUM(size_bytes), 0) AS usedBytes,
+            COALESCE(SUM(CASE WHEN is_trashed = 0 THEN size_bytes ELSE 0 END), 0) AS usedBytes,
+            COALESCE(SUM(CASE WHEN is_trashed = 1 THEN size_bytes ELSE 0 END), 0) AS trashedBytes,
             COALESCE(SUM(CASE WHEN is_trashed = 0 THEN 1 ELSE 0 END), 0) AS fileCount,
             COALESCE(SUM(CASE WHEN is_trashed = 1 THEN 1 ELSE 0 END), 0) AS trashedCount
            FROM file_items WHERE user_id = ?`
@@ -1183,11 +1206,15 @@ export default {
           .first();
 
         const quotaBytes = Number(env.FREE_QUOTA_BYTES || DEFAULT_FREE_QUOTA_BYTES);
+        const activeBytes = Number(usage?.usedBytes || 0);
+        const trashedBytes = Number(usage?.trashedBytes || 0);
         return jsonRes(request, {
           ok: true,
           user: profileUser,
           storage: {
-            usedBytes: Number(usage?.usedBytes || 0),
+            usedBytes: activeBytes,
+            trashedBytes,
+            totalBytes: activeBytes + trashedBytes,
             quotaBytes,
             fileCount: Number(usage?.fileCount || 0),
             trashedCount: Number(usage?.trashedCount || 0),
@@ -1324,6 +1351,10 @@ export default {
         )
           .bind(name, isTrashed, parentId, color, id, uid)
           .run();
+
+        if (body.isTrashed !== undefined) {
+          await setFolderTrashedRecursive(env, uid, id, isTrashed);
+        }
 
         return jsonRes(request, { ok: true });
       }
