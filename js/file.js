@@ -1358,7 +1358,7 @@
   const bgUploadQueue = [];
   let bgActiveWorkers = 0;
   let bgPendingBatchCount = 0;
-  const BG_UPLOAD_CONCURRENCY = 1;
+  const BG_UPLOAD_CONCURRENCY = 6;
 
   function createQueuedUploadItem(file, targetFolderId = null) {
     const tempId = `up-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
