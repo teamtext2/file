@@ -790,6 +790,15 @@
       }
     }
 
+    if (!renderedSig && !forceNetwork && state.folders.length === 0 && state.files.length === 0) {
+      const container = $('itemsContainer');
+      $('emptyState')?.classList.add('hidden');
+      if (container) {
+        container.className = 'items-list';
+        container.innerHTML = '<div class="viewer-loading" style="padding:36px 16px;"><div class="viewer-spinner"></div><span>Loading files...</span></div>';
+      }
+    }
+
     const params = new URLSearchParams({ view: reqView });
     if (reqFolderId) params.set('folderId', reqFolderId);
     if (reqQuery) params.set('q', reqQuery);
@@ -2517,7 +2526,22 @@
     async function runItemAction(act, id) {
       try {
         if (act === 'open-folder') {
+          const clickedFolder = state.folders.find((x) => x.id === id);
+          if (clickedFolder && !state.breadcrumbs.some((b) => b.id === id)) {
+            state.breadcrumbs = [...state.breadcrumbs, { id: clickedFolder.id, name: clickedFolder.name }];
+            renderBreadcrumbs();
+          }
+          state.folders = [];
+          state.files = [];
+          $('emptyState')?.classList.add('hidden');
+          const container = $('itemsContainer');
+          if (container) {
+            container.className = 'items-list';
+            container.innerHTML = '<div class="viewer-loading" style="padding:36px 16px;"><div class="viewer-spinner"></div><span>Loading files...</span></div>';
+          }
           if (state.shareMode) {
+            state.shareMode.currentFolderId = id;
+            syncInternalUrl(id, null, true);
             await loadSharedFolder(id);
             return;
           }
@@ -2922,8 +2946,6 @@
       openItemContextMenu(type, id, null, e.clientX, e.clientY);
     });
 
-    const isDesktopPointer = () => !(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
-
     const syncSelectionDomInPlace = () => {
       itemsContainerEl.querySelectorAll('.item-card').forEach((el) => {
         const type = el.dataset.dragType;
@@ -2960,42 +2982,21 @@
       }
 
       const card = e.target.closest('.item-card');
-      if (!card) {
-        if (isDesktopPointer() && state.selectedKeys.size > 0 && !e.ctrlKey && !e.metaKey) {
-          state.selectedKeys.clear();
-          state.selectMode = false;
-          syncSelectionDomInPlace();
-        }
-        return;
-      }
-
-      const type = card.dataset.dragType;
-      const id = card.dataset.dragId;
-
-      if (type && id && (state.selectMode || e.ctrlKey || e.metaKey)) {
-        e.preventDefault();
-        const key = `${type}:${id}`;
-        if (state.selectedKeys.has(key)) state.selectedKeys.delete(key);
-        else state.selectedKeys.add(key);
-        if (state.selectedKeys.size > 0) state.selectMode = true;
-        else state.selectMode = false;
-        syncSelectionDomInPlace();
-        return;
-      }
-
-      // PC: single click selects item; double click opens it
-      if (isDesktopPointer()) {
+      if (card && (state.selectMode || e.ctrlKey || e.metaKey)) {
+        const type = card.dataset.dragType;
+        const id = card.dataset.dragId;
         if (type && id) {
           e.preventDefault();
           const key = `${type}:${id}`;
-          state.selectedKeys.clear();
-          state.selectedKeys.add(key);
+          if (state.selectedKeys.has(key)) state.selectedKeys.delete(key);
+          else state.selectedKeys.add(key);
+          if (state.selectedKeys.size > 0) state.selectMode = true;
+          else state.selectMode = false;
           syncSelectionDomInPlace();
+          return;
         }
-        return;
       }
 
-      // Mobile / Touch: single tap opens folder or file
       const folderOpen = e.target.closest('[data-open-folder]');
       if (folderOpen) {
         await runItemAction('open-folder', folderOpen.dataset.openFolder);
@@ -3004,30 +3005,6 @@
 
       const filePrev = e.target.closest('[data-preview-file]');
       if (filePrev) {
-        await runItemAction('preview-file', filePrev.dataset.previewFile);
-      }
-    };
-
-    itemsContainerEl.ondblclick = async (e) => {
-      if (!isDesktopPointer()) return;
-      if (e.target.closest('[data-menu-btn], .item-menu-btn')) return;
-
-      const folderOpen = e.target.closest('[data-open-folder]');
-      if (folderOpen) {
-        e.preventDefault();
-        state.selectedKeys.clear();
-        state.selectMode = false;
-        updateSelectionBar();
-        await runItemAction('open-folder', folderOpen.dataset.openFolder);
-        return;
-      }
-
-      const filePrev = e.target.closest('[data-preview-file]');
-      if (filePrev) {
-        e.preventDefault();
-        state.selectedKeys.clear();
-        state.selectMode = false;
-        updateSelectionBar();
         await runItemAction('preview-file', filePrev.dataset.previewFile);
       }
     };
