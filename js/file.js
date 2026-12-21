@@ -3295,19 +3295,10 @@
       menu.innerHTML = `
         <div class="ctx-handle"></div>
         <div class="ctx-header">${state.view === 'all' ? 'Current Folder' : 'Drive Actions'}</div>
-        <div class="ctx-quick-grid">
-          <button type="button" class="ctx-quick-tile" data-stage-act="new-folder">
-            <span class="ctx-quick-ico">${SVG.folderPlus}</span>
-            <span>New Folder</span>
-          </button>
-          <button type="button" class="ctx-quick-tile" data-stage-act="upload-file">
-            <span class="ctx-quick-ico">${SVG.uploadFile}</span>
-            <span>Add Files</span>
-          </button>
-          <button type="button" class="ctx-quick-tile" data-stage-act="upload-folder">
-            <span class="ctx-quick-ico">${SVG.uploadFolder}</span>
-            <span>Add Folder</span>
-          </button>
+        <div class="ctx-group">
+          <button type="button" class="ctx-item" data-stage-act="new-folder">${SVG.folderPlus}<span>New Folder</span></button>
+          <button type="button" class="ctx-item" data-stage-act="upload-file">${SVG.uploadFile}<span>Upload Files</span></button>
+          <button type="button" class="ctx-item" data-stage-act="upload-folder">${SVG.uploadFolder}<span>Upload Folder</span></button>
         </div>
         <div class="ctx-group">${sortItems}</div>
         <div class="ctx-group">
