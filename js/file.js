@@ -1318,6 +1318,7 @@
           await putBlobToPresignedUrl(presign.uploadUrl, encData.cipherBlob, onProgress);
           return await apiFetch('/api/files/commit', {
             method: 'POST',
+            keepalive: true,
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               fileId: presign.fileId,
@@ -1359,6 +1360,84 @@
   let bgActiveWorkers = 0;
   let bgPendingBatchCount = 0;
   const BG_UPLOAD_CONCURRENCY = 6;
+  let uploadWakeLock = null;
+
+  function hasActiveUploads() {
+    return state.uploadingItems.length > 0 || bgUploadQueue.length > 0 || bgActiveWorkers > 0;
+  }
+
+  async function acquireUploadWakeLock() {
+    if (uploadWakeLock || !navigator.wakeLock?.request) return;
+    try {
+      uploadWakeLock = await navigator.wakeLock.request('screen');
+      uploadWakeLock.addEventListener?.('release', () => {
+        uploadWakeLock = null;
+      });
+    } catch {}
+  }
+
+  function releaseUploadWakeLock() {
+    if (!uploadWakeLock) return;
+    try { uploadWakeLock.release(); } catch {}
+    uploadWakeLock = null;
+  }
+
+  function syncUploadGuardState() {
+    const active = hasActiveUploads();
+    if (active) {
+      acquireUploadWakeLock();
+      if ($('fileViewerPage')?.classList.contains('hidden')) {
+        const count = Math.max(1, state.uploadingItems.length);
+        document.title = `Uploading (${count})... — Spac2 File`;
+      }
+    } else {
+      releaseUploadWakeLock();
+      if ($('fileViewerPage')?.classList.contains('hidden')) {
+        document.title = 'Spac2 File';
+      }
+    }
+  }
+
+  window.addEventListener('beforeunload', (e) => {
+    if (!hasActiveUploads()) return;
+    e.preventDefault();
+    e.returnValue = '';
+    return '';
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && hasActiveUploads()) {
+      acquireUploadWakeLock();
+    }
+  });
+
+  async function waitForOnlineIfNeeded() {
+    if (navigator.onLine !== false) return;
+    await new Promise((resolve) => {
+      const done = () => {
+        window.removeEventListener('online', done);
+        clearTimeout(timer);
+        resolve();
+      };
+      const timer = setTimeout(done, 12000);
+      window.addEventListener('online', done);
+    });
+  }
+
+  async function uploadFileWithRetry(file, targetFolderId, onProgress) {
+    const maxAttempts = 3;
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      try {
+        return await uploadFileWithXhr(file, targetFolderId, onProgress);
+      } catch (err) {
+        const msg = String(err?.message || '');
+        const fatal = /quota|exceeds|401|413|unauthorized|invalid/i.test(msg);
+        if (fatal || attempt >= maxAttempts) throw err;
+        await waitForOnlineIfNeeded();
+        await new Promise((r) => setTimeout(r, 1200 * attempt));
+      }
+    }
+  }
 
   function createQueuedUploadItem(file, targetFolderId = null) {
     const tempId = `up-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -1381,7 +1460,7 @@
     updateUploadingCardDom(uploadItem);
 
     try {
-      const res = await uploadFileWithXhr(file, targetFolderId, (loaded, total) => {
+      const res = await uploadFileWithRetry(file, targetFolderId, (loaded, total) => {
         uploadItem.loadedBytes = loaded;
         uploadItem.totalBytes = total;
         uploadItem.percent = total > 0 ? Math.round((loaded / total) * 100) : 100;
@@ -1421,11 +1500,13 @@
       showToast(err.message);
     } finally {
       state.uploadingItems = state.uploadingItems.filter((x) => x.tempId !== uploadItem.tempId);
+      syncUploadGuardState();
       renderItems();
     }
   }
 
   function pumpBackgroundUploadQueue() {
+    syncUploadGuardState();
     while (bgActiveWorkers < BG_UPLOAD_CONCURRENCY && bgUploadQueue.length > 0) {
       const job = bgUploadQueue.shift();
       bgActiveWorkers += 1;
@@ -1433,6 +1514,7 @@
         .finally(() => {
           bgActiveWorkers -= 1;
           bgPendingBatchCount = Math.max(0, bgPendingBatchCount - 1);
+          syncUploadGuardState();
           if (bgUploadQueue.length > 0) {
             pumpBackgroundUploadQueue();
           } else if (bgActiveWorkers === 0 && bgPendingBatchCount === 0) {
