@@ -3280,7 +3280,7 @@
       const sortItems = sorts
         .map(
           (s) => `
-          <button type="button" class="ctx-item" data-stage-sort="${s.key}">
+          <button type="button" class="ctx-item ${state.sortBy === s.key ? 'is-active' : ''}" data-stage-sort="${s.key}">
             ${s.icon}
             <span>${s.label}</span>
             <span class="ctx-item-check">${state.sortBy === s.key ? '✓' : ''}</span>
