@@ -20,6 +20,8 @@ AUTH_SERVER_URL = "https://sever.spac2.com"
 SHARE_TTL_SECONDS = "10800"
 MAX_FILE_SIZE_BYTES = "52428800"
 ADMIN_PASSWORD = "111203"
+R2_ACCOUNT_ID = "78f1bb51757a32e1b3e2abb122695884"
+R2_BUCKET_NAME = "spac2file"
 
 # Required Secrets:
 # npx wrangler secret put SPAC2_JWT_SECRET

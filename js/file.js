@@ -1303,8 +1303,10 @@
     });
   }
 
+  let directR2DisabledForSession = false;
+
   async function uploadFileWithXhr(file, targetFolderId, onProgress) {
-    if (window.crypto?.subtle && file.size > 0) {
+    if (!directR2DisabledForSession && window.crypto?.subtle && file.size > 0) {
       try {
         const presign = await apiFetch('/api/files/presign', {
           method: 'POST',
@@ -1331,10 +1333,12 @@
             }),
           });
         }
+        directR2DisabledForSession = true;
       } catch (err) {
         if (err && /quota|exceeds|401|unauthorized/i.test(String(err.message || ''))) {
           throw err;
         }
+        directR2DisabledForSession = true;
       }
     }
     return uploadFileProxyXhr(file, targetFolderId, onProgress);
@@ -1354,7 +1358,7 @@
   const bgUploadQueue = [];
   let bgActiveWorkers = 0;
   let bgPendingBatchCount = 0;
-  const BG_UPLOAD_CONCURRENCY = 2;
+  const BG_UPLOAD_CONCURRENCY = 1;
 
   function createQueuedUploadItem(file, targetFolderId = null) {
     const tempId = `up-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -1406,7 +1410,7 @@
       if (res?.file && state.view === 'all' && (res.file.folder_id || null) === (state.folderId || null)) {
         state.files.unshift(res.file);
       }
-      if (res?.file) {
+      if (res?.file && bgUploadQueue.length === 0) {
         loadProfile().catch(() => {});
       }
       return res;
