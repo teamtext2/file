@@ -3386,6 +3386,8 @@
         });
         if (!confirmed) return;
 
+        const prevFolders = [...state.folders];
+        const prevFiles = [...state.files];
         state.folders = [];
         state.files = [];
         state.selectedKeys.clear();
@@ -3400,7 +3402,12 @@
             return loadProfile().catch(() => {});
           })
           .catch((err) => {
-            showToast(err.message);
+            if (state.view === 'trash') {
+              state.folders = prevFolders;
+              state.files = prevFiles;
+              renderItems();
+            }
+            showToast(`Failed to empty Trash: ${err.message}`);
             loadItems(true).catch(() => {});
           });
       };
@@ -3759,6 +3766,10 @@
             clearSelection();
           } else if (act === 'trash-selected' || act === 'restore-selected') {
             const isTrashed = act === 'trash-selected';
+            const prevFolders = [...state.folders];
+            const prevFiles = [...state.files];
+            const prevView = state.view;
+            const prevFolderId = state.folderId;
             const removeSet = new Set(items.map((it) => `${it.type}:${it.id}`));
             state.folders = state.folders.filter((f) => !removeSet.has(`folder:${f.id}`));
             state.files = state.files.filter((f) => !removeSet.has(`file:${f.id}`));
@@ -3778,6 +3789,11 @@
                 return loadProfile().catch(() => {});
               })
               .catch((err) => {
+                if (state.view === prevView && state.folderId === prevFolderId) {
+                  state.folders = prevFolders;
+                  state.files = prevFiles;
+                  renderItems();
+                }
                 showToast(err.message);
                 loadItems(true).catch(() => {});
               });
@@ -3789,6 +3805,10 @@
               danger: true,
             });
             if (!ok) return;
+            const prevFolders = [...state.folders];
+            const prevFiles = [...state.files];
+            const prevView = state.view;
+            const prevFolderId = state.folderId;
             const removeSet = new Set(items.map((it) => `${it.type}:${it.id}`));
             state.folders = state.folders.filter((f) => !removeSet.has(`folder:${f.id}`));
             state.files = state.files.filter((f) => !removeSet.has(`file:${f.id}`));
@@ -3806,7 +3826,12 @@
                 return loadProfile().catch(() => {});
               })
               .catch((err) => {
-                showToast(err.message);
+                if (state.view === prevView && state.folderId === prevFolderId) {
+                  state.folders = prevFolders;
+                  state.files = prevFiles;
+                  renderItems();
+                }
+                showToast(`Delete failed: ${err.message}`);
                 loadItems(true).catch(() => {});
               });
           }

@@ -85,6 +85,10 @@ async function ensureSchema(env) {
         created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
       )`),
       env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_file_notifications_user ON file_notifications(user_id, is_read, created_at)`),
+      env.DB.prepare(`CREATE TABLE IF NOT EXISTS r2_delete_queue (
+        r2_key TEXT PRIMARY KEY,
+        created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      )`),
     ])
       .then(() =>
         Promise.allSettled([
@@ -698,6 +702,46 @@ async function deleteR2KeysInBatches(env, keys) {
   }
 }
 
+async function enqueueR2Deletes(env, keys) {
+  const valid = Array.from(new Set((keys || []).filter(Boolean)));
+  for (let i = 0; i < valid.length; i += 80) {
+    const chunk = valid.slice(i, i + 80);
+    const placeholders = chunk.map(() => "(?)").join(",");
+    await env.DB.prepare(`INSERT OR IGNORE INTO r2_delete_queue (r2_key) VALUES ${placeholders}`)
+      .bind(...chunk)
+      .run();
+  }
+}
+
+async function drainR2DeleteQueue(env, limit = 3000) {
+  const rows = await env.DB.prepare(
+    "SELECT r2_key FROM r2_delete_queue ORDER BY created_at ASC LIMIT ?"
+  )
+    .bind(limit)
+    .all();
+  const keys = (rows.results || []).map((r) => r.r2_key).filter(Boolean);
+  if (!keys.length) return 0;
+
+  let deletedCount = 0;
+  for (let i = 0; i < keys.length; i += 1000) {
+    const chunk = keys.slice(i, i + 1000);
+    try {
+      await env.FILE_BUCKET.delete(chunk);
+      for (let j = 0; j < chunk.length; j += 80) {
+        const sub = chunk.slice(j, j + 80);
+        const placeholders = sub.map(() => "?").join(",");
+        await env.DB.prepare(`DELETE FROM r2_delete_queue WHERE r2_key IN (${placeholders})`)
+          .bind(...sub)
+          .run();
+      }
+      deletedCount += chunk.length;
+    } catch {
+      // Leave failed chunk in r2_delete_queue so it is retried automatically
+    }
+  }
+  return deletedCount;
+}
+
 async function deleteFolderRecursive(env, userId, folderId) {
   const subFolders = await env.DB.prepare(
     "SELECT id FROM file_folders WHERE user_id = ? AND parent_id = ?"
@@ -1233,6 +1277,9 @@ export default {
 
       // GET /api/items
       if (path === "/api/items" && method === "GET") {
+        if (ctx && typeof ctx.waitUntil === "function") {
+          ctx.waitUntil(drainR2DeleteQueue(env, 1000).catch(() => {}));
+        }
         const view = url.searchParams.get("view") || "all";
         const folderId = url.searchParams.get("folderId") || null;
         const q = (url.searchParams.get("q") || "").trim().toLowerCase();
@@ -1843,6 +1890,11 @@ export default {
           }
         }
 
+        // Persist R2 keys to outbox BEFORE deleting D1 rows so failed R2 deletes never orphan storage
+        if (r2KeysToDelete.length) {
+          await enqueueR2Deletes(env, r2KeysToDelete);
+        }
+
         // Bulk delete shares, files, and folders in D1 (single-statement SQL + chunks only for any non-flagged descendants)
         const nowSec = Math.floor(Date.now() / 1000);
         await Promise.all([
@@ -1888,9 +1940,7 @@ export default {
         invalidateUserQuotaCache(uid);
 
         const bgCleanup = async () => {
-          if (r2KeysToDelete.length) {
-            await deleteR2KeysInBatches(env, r2KeysToDelete);
-          }
+          await drainR2DeleteQueue(env, 5000).catch(() => {});
           await addNotification(
             env,
             uid,

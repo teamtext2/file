@@ -66,3 +66,8 @@ CREATE TABLE IF NOT EXISTS file_notifications (
   created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 CREATE INDEX IF NOT EXISTS idx_file_notifications_user ON file_notifications(user_id, is_read, created_at);
+
+CREATE TABLE IF NOT EXISTS r2_delete_queue (
+  r2_key TEXT PRIMARY KEY,
+  created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
