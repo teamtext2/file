@@ -885,14 +885,22 @@
     return `<img class="item-thumb" src="${thumbUrl}" alt="${escapeHtml(alt || '')}" loading="lazy" />${isVideo ? `<span class="item-thumb-play" aria-hidden="true">${SVG.playMini}</span>` : ''}`;
   }
 
-  function hydrateImageThumbnails() {
+  const thumbQueue = [];
+  let thumbActive = 0;
+  const THUMB_CONCURRENCY = 6;
+  let thumbObserver = null;
+
+  function pumpThumbQueue() {
     const token = getAuthToken();
-    if (!state.shareMode && (!token || !state.user)) return;
-    document.querySelectorAll('[data-thumb-id]').forEach((el) => {
-      const id = el.dataset.thumbId;
-      const isVideo = el.dataset.thumbKind === 'video';
-      if (!id || thumbCache.has(id) || thumbInFlight.has(id)) return;
+    if (!state.shareMode && (!token || !state.user)) {
+      thumbQueue.length = 0;
+      return;
+    }
+    while (thumbActive < THUMB_CONCURRENCY && thumbQueue.length > 0) {
+      const { id, isVideo } = thumbQueue.shift();
+      if (!id || thumbCache.has(id) || thumbInFlight.has(id)) continue;
       thumbInFlight.add(id);
+      thumbActive += 1;
       const url = state.shareMode
         ? (state.shareMode.targetType === 'file'
           ? `${API_BASE}/api/shares/${encodeURIComponent(state.shareMode.token)}/download?thumb=1`
@@ -913,7 +921,61 @@
         .catch(() => {})
         .finally(() => {
           thumbInFlight.delete(id);
+          thumbActive -= 1;
+          pumpThumbQueue();
         });
+    }
+  }
+
+  function hydrateImageThumbnails() {
+    const token = getAuthToken();
+    if (!state.shareMode && (!token || !state.user)) return;
+    if (thumbObserver) {
+      thumbObserver.disconnect();
+    }
+    const targets = document.querySelectorAll('[data-thumb-id]');
+    if (!targets.length) return;
+
+    if (typeof IntersectionObserver === 'function') {
+      thumbObserver = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            const el = entry.target;
+            thumbObserver.unobserve(el);
+            const id = el.dataset.thumbId;
+            const isVideo = el.dataset.thumbKind === 'video';
+            if (!id || thumbCache.has(id) || thumbInFlight.has(id)) continue;
+            thumbQueue.push({ id, isVideo });
+          }
+          pumpThumbQueue();
+        },
+        { rootMargin: '240px' }
+      );
+      targets.forEach((el) => {
+        const id = el.dataset.thumbId;
+        if (id && !thumbCache.has(id) && !thumbInFlight.has(id)) {
+          thumbObserver.observe(el);
+        }
+      });
+    } else {
+      targets.forEach((el) => {
+        const id = el.dataset.thumbId;
+        const isVideo = el.dataset.thumbKind === 'video';
+        if (id && !thumbCache.has(id) && !thumbInFlight.has(id)) {
+          thumbQueue.push({ id, isVideo });
+        }
+      });
+      pumpThumbQueue();
+    }
+  }
+
+  let renderRafId = 0;
+  function scheduleRenderItems() {
+    if (renderRafId) return;
+    renderRafId = requestAnimationFrame(() => {
+      renderRafId = 0;
+      renderItems();
     });
   }
 
@@ -1538,7 +1600,7 @@
     } finally {
       finishFolderUploadItem(uploadItem);
       state.uploadingItems = state.uploadingItems.filter((x) => x.tempId !== uploadItem.tempId);
-      renderItems();
+      scheduleRenderItems();
     }
   }
 
@@ -1801,38 +1863,51 @@
   async function moveItem(type, id, targetFolderId, targetLabel = 'folder') {
     if (!id || !type) return;
     if (type === 'folder' && id === targetFolderId) return;
-    await runWithCardSpinner(id, async () => {
+    if (type === 'folder') state.folders = state.folders.filter((x) => x.id !== id);
+    else state.files = state.files.filter((x) => x.id !== id);
+    scheduleRenderItems();
+    showToast(`Moved to ${targetLabel}`);
+
+    try {
       if (type === 'folder') {
         await apiFetch(`/api/folders/${encodeURIComponent(id)}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ parentId: targetFolderId || null }),
         });
-        state.folders = state.folders.filter((x) => x.id !== id);
       } else {
         await apiFetch(`/api/files/${encodeURIComponent(id)}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ folderId: targetFolderId || null }),
         });
-        state.files = state.files.filter((x) => x.id !== id);
       }
-    });
-    showToast(`Moved to ${targetLabel}`);
+      clearIdbCache().catch(() => {});
+    } catch (err) {
+      showToast(err.message);
+      loadItems(true).catch(() => {});
+    }
   }
 
   async function trashItem(type, id) {
     if (!id || !type) return;
-    await runWithCardSpinner(id, async () => {
+    if (type === 'folder') state.folders = state.folders.filter((x) => x.id !== id);
+    else state.files = state.files.filter((x) => x.id !== id);
+    scheduleRenderItems();
+    showToast('Moved to Trash');
+
+    try {
       await apiFetch(`/api/${type === 'folder' ? 'folders' : 'files'}/${encodeURIComponent(id)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ isTrashed: true }),
       });
-      if (type === 'folder') state.folders = state.folders.filter((x) => x.id !== id);
-      else state.files = state.files.filter((x) => x.id !== id);
-    });
-    showToast('Moved to Trash');
+      clearIdbCache().catch(() => {});
+      loadProfile().catch(() => {});
+    } catch (err) {
+      showToast(err.message);
+      loadItems(true).catch(() => {});
+    }
   }
 
   function openActionDialog({
@@ -3310,13 +3385,24 @@
           danger: true,
         });
         if (!confirmed) return;
-        try {
-          await apiFetch('/api/trash', { method: 'DELETE' });
-          showToast('Trash emptied');
-          await Promise.all([loadProfile(), loadItems()]);
-        } catch (err) {
-          showToast(err.message);
-        }
+
+        state.folders = [];
+        state.files = [];
+        state.selectedKeys.clear();
+        state.selectMode = false;
+        renderItems();
+        updateSelectionBar();
+        showToast('Trash emptied');
+
+        apiFetch('/api/trash', { method: 'DELETE' })
+          .then(() => {
+            clearIdbCache().catch(() => {});
+            return loadProfile().catch(() => {});
+          })
+          .catch((err) => {
+            showToast(err.message);
+            loadItems(true).catch(() => {});
+          });
       };
     }
 
@@ -3673,18 +3759,28 @@
             clearSelection();
           } else if (act === 'trash-selected' || act === 'restore-selected') {
             const isTrashed = act === 'trash-selected';
-            await Promise.all(
-              items.map((it) =>
-                apiFetch(`/api/${it.type === 'folder' ? 'folders' : 'files'}/${encodeURIComponent(it.id)}`, {
-                  method: 'PATCH',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ isTrashed }),
-                })
-              )
-            );
+            const removeSet = new Set(items.map((it) => `${it.type}:${it.id}`));
+            state.folders = state.folders.filter((f) => !removeSet.has(`folder:${f.id}`));
+            state.files = state.files.filter((f) => !removeSet.has(`file:${f.id}`));
             clearSelection();
-            await Promise.all([loadProfile(), loadItems(true)]);
+            renderItems();
             showToast(isTrashed ? `Moved ${items.length} item(s) to Trash` : `Restored ${items.length} item(s)`);
+
+            runWithConcurrency(items, 5, (it) =>
+              apiFetch(`/api/${it.type === 'folder' ? 'folders' : 'files'}/${encodeURIComponent(it.id)}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ isTrashed }),
+              })
+            )
+              .then(() => {
+                clearIdbCache().catch(() => {});
+                return loadProfile().catch(() => {});
+              })
+              .catch((err) => {
+                showToast(err.message);
+                loadItems(true).catch(() => {});
+              });
           } else if (act === 'purge-selected') {
             const ok = await openActionDialog({
               title: 'Delete Permanently',
@@ -3693,16 +3789,26 @@
               danger: true,
             });
             if (!ok) return;
-            await Promise.all(
-              items.map((it) =>
-                apiFetch(`/api/${it.type === 'folder' ? 'folders' : 'files'}/${encodeURIComponent(it.id)}`, {
-                  method: 'DELETE',
-                })
-              )
-            );
+            const removeSet = new Set(items.map((it) => `${it.type}:${it.id}`));
+            state.folders = state.folders.filter((f) => !removeSet.has(`folder:${f.id}`));
+            state.files = state.files.filter((f) => !removeSet.has(`file:${f.id}`));
             clearSelection();
-            await Promise.all([loadProfile(), loadItems(true)]);
+            renderItems();
             showToast(`Deleted ${items.length} item(s)`);
+
+            runWithConcurrency(items, 5, (it) =>
+              apiFetch(`/api/${it.type === 'folder' ? 'folders' : 'files'}/${encodeURIComponent(it.id)}`, {
+                method: 'DELETE',
+              })
+            )
+              .then(() => {
+                clearIdbCache().catch(() => {});
+                return loadProfile().catch(() => {});
+              })
+              .catch((err) => {
+                showToast(err.message);
+                loadItems(true).catch(() => {});
+              });
           }
         } catch (err) {
           showToast(err.message);

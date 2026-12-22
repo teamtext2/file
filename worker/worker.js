@@ -684,9 +684,17 @@ async function isFolderDescendant(env, userId, rootFolderId, targetFolderId) {
 }
 
 async function deleteR2KeysInBatches(env, keys) {
-  const valid = (keys || []).filter(Boolean);
-  for (let i = 0; i < valid.length; i += 500) {
-    await env.FILE_BUCKET.delete(valid.slice(i, i + 500));
+  const valid = Array.from(new Set((keys || []).filter(Boolean)));
+  if (!valid.length) return;
+  const chunks = [];
+  for (let i = 0; i < valid.length; i += 1000) {
+    chunks.push(valid.slice(i, i + 1000));
+  }
+  const concurrency = 4;
+  for (let i = 0; i < chunks.length; i += concurrency) {
+    await Promise.all(
+      chunks.slice(i, i + concurrency).map((chunk) => env.FILE_BUCKET.delete(chunk).catch(() => {}))
+    );
   }
 }
 
@@ -702,7 +710,7 @@ async function deleteFolderRecursive(env, userId, folderId) {
   }
 
   const files = await env.DB.prepare(
-    "SELECT id, r2_key, thumb_r2_key FROM file_items WHERE user_id = ? AND folder_id = ?"
+    "SELECT r2_key, thumb_r2_key FROM file_items WHERE user_id = ? AND folder_id = ?"
   )
     .bind(userId, folderId)
     .all();
@@ -713,11 +721,11 @@ async function deleteFolderRecursive(env, userId, folderId) {
     await deleteR2KeysInBatches(env, keys);
   }
 
-  for (const f of fileRows) {
-    await env.DB.prepare("DELETE FROM file_shares WHERE user_id = ? AND target_type = 'file' AND target_id = ?")
-      .bind(userId, f.id)
-      .run();
-  }
+  await env.DB.prepare(
+    "DELETE FROM file_shares WHERE user_id = ? AND target_type = 'file' AND target_id IN (SELECT id FROM file_items WHERE user_id = ? AND folder_id = ?)"
+  )
+    .bind(userId, userId, folderId)
+    .run();
 
   await env.DB.prepare("DELETE FROM file_items WHERE user_id = ? AND folder_id = ?")
     .bind(userId, folderId)
@@ -805,7 +813,7 @@ async function verifyAdminToken(request, env) {
 
 /* -------------------- Main Router -------------------- */
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: getCorsHeaders(request) });
     }
@@ -1775,46 +1783,134 @@ export default {
         return jsonRes(request, { ok: true });
       }
 
-      // DELETE /api/trash (Empty all trashed folders & files from D1 + R2)
+      // DELETE /api/trash (Empty all trashed folders & files from D1 + R2 in bulk)
       if (path === "/api/trash" && method === "DELETE") {
-        const trashedFolders = await env.DB.prepare(
-          "SELECT id FROM file_folders WHERE user_id = ? AND is_trashed = 1"
-        )
-          .bind(uid)
-          .all();
+        const [allFoldersRes, allFilesRes] = await Promise.all([
+          env.DB.prepare("SELECT id, parent_id, is_trashed FROM file_folders WHERE user_id = ?").bind(uid).all(),
+          env.DB.prepare("SELECT id, folder_id, is_trashed, r2_key, thumb_r2_key FROM file_items WHERE user_id = ?").bind(uid).all(),
+        ]);
 
-        for (const f of trashedFolders.results || []) {
-          await deleteFolderRecursive(env, uid, f.id);
+        const allFolders = allFoldersRes.results || [];
+        const childrenByParent = new Map();
+        const trashedFolderIds = new Set();
+
+        for (const f of allFolders) {
+          if (f.parent_id) {
+            let list = childrenByParent.get(f.parent_id);
+            if (!list) {
+              list = [];
+              childrenByParent.set(f.parent_id, list);
+            }
+            list.push(f.id);
+          }
+          if (Number(f.is_trashed) === 1) {
+            trashedFolderIds.add(f.id);
+          }
         }
 
-        const trashedFiles = await env.DB.prepare(
-          "SELECT id, r2_key, thumb_r2_key FROM file_items WHERE user_id = ? AND is_trashed = 1"
-        )
-          .bind(uid)
-          .all();
+        // Expand to any descendant folders of trashed folders just in case
+        const bfsQueue = Array.from(trashedFolderIds);
+        while (bfsQueue.length) {
+          const curId = bfsQueue.shift();
+          const kids = childrenByParent.get(curId) || [];
+          for (const kidId of kids) {
+            if (!trashedFolderIds.has(kidId)) {
+              trashedFolderIds.add(kidId);
+              bfsQueue.push(kidId);
+            }
+          }
+        }
 
-        const fileRows = trashedFiles.results || [];
-        const keys = fileRows.flatMap((f) => [f.r2_key, f.thumb_r2_key]).filter(Boolean);
-        if (keys.length) {
-          await deleteR2KeysInBatches(env, keys);
+        const allFiles = allFilesRes.results || [];
+        const trashedFileIds = [];
+        const r2KeysToDelete = [];
+        const extraFolderIds = [];
+
+        for (const f of allFolders) {
+          if (trashedFolderIds.has(f.id) && Number(f.is_trashed) !== 1) {
+            extraFolderIds.push(f.id);
+          }
         }
-        for (const f of fileRows) {
-          await env.DB.prepare("DELETE FROM file_shares WHERE user_id = ? AND target_type = 'file' AND target_id = ?")
-            .bind(uid, f.id)
-            .run();
+
+        const extraFileIds = [];
+        for (const f of allFiles) {
+          const inTrashedFolder = f.folder_id && trashedFolderIds.has(f.folder_id);
+          if (Number(f.is_trashed) === 1 || inTrashedFolder) {
+            trashedFileIds.push(f.id);
+            if (f.r2_key) r2KeysToDelete.push(f.r2_key);
+            if (f.thumb_r2_key) r2KeysToDelete.push(f.thumb_r2_key);
+            if (Number(f.is_trashed) !== 1) extraFileIds.push(f.id);
+          }
         }
-        await env.DB.prepare("DELETE FROM file_items WHERE user_id = ? AND is_trashed = 1")
-          .bind(uid)
-          .run();
+
+        // Bulk delete shares, files, and folders in D1 (single-statement SQL + chunks only for any non-flagged descendants)
+        const nowSec = Math.floor(Date.now() / 1000);
+        await Promise.all([
+          env.DB.prepare(
+            "DELETE FROM file_shares WHERE user_id = ? AND target_type = 'file' AND target_id IN (SELECT id FROM file_items WHERE user_id = ? AND is_trashed = 1)"
+          ).bind(uid, uid).run(),
+          env.DB.prepare(
+            "DELETE FROM file_shares WHERE user_id = ? AND target_type = 'folder' AND target_id IN (SELECT id FROM file_folders WHERE user_id = ? AND is_trashed = 1)"
+          ).bind(uid, uid).run(),
+          env.DB.prepare("DELETE FROM file_shares WHERE user_id = ? AND expires_at <= ?").bind(uid, nowSec).run(),
+        ]);
+
+        const deleteByIdChunks = async (table, ids, hasTargetType = null) => {
+          for (let i = 0; i < ids.length; i += 80) {
+            const chunk = ids.slice(i, i + 80);
+            const placeholders = chunk.map(() => "?").join(",");
+            if (hasTargetType) {
+              await env.DB.prepare(
+                `DELETE FROM file_shares WHERE user_id = ? AND target_type = ? AND target_id IN (${placeholders})`
+              ).bind(uid, hasTargetType, ...chunk).run();
+            } else {
+              await env.DB.prepare(
+                `DELETE FROM ${table} WHERE user_id = ? AND id IN (${placeholders})`
+              ).bind(uid, ...chunk).run();
+            }
+          }
+        };
+
+        if (extraFileIds.length) {
+          await deleteByIdChunks("file_shares", extraFileIds, "file");
+          await deleteByIdChunks("file_items", extraFileIds);
+        }
+        if (extraFolderIds.length) {
+          await deleteByIdChunks("file_shares", extraFolderIds, "folder");
+          await deleteByIdChunks("file_folders", extraFolderIds);
+        }
+
+        await Promise.all([
+          env.DB.prepare("DELETE FROM file_items WHERE user_id = ? AND is_trashed = 1").bind(uid).run(),
+          env.DB.prepare("DELETE FROM file_folders WHERE user_id = ? AND is_trashed = 1").bind(uid).run(),
+        ]);
+
         invalidateUserQuotaCache(uid);
 
-        const nowSec = Math.floor(Date.now() / 1000);
-        await env.DB.prepare("DELETE FROM file_shares WHERE user_id = ? AND expires_at <= ?")
-          .bind(uid, nowSec)
-          .run();
+        const bgCleanup = async () => {
+          if (r2KeysToDelete.length) {
+            await deleteR2KeysInBatches(env, r2KeysToDelete);
+          }
+          await addNotification(
+            env,
+            uid,
+            "Trash Emptied",
+            `Permanently deleted ${trashedFileIds.length} file(s) and ${trashedFolderIds.size} folder(s).`,
+            "warn"
+          );
+        };
 
-        await addNotification(env, uid, "Trash Emptied", "All trashed files and folders were permanently deleted.", "warn");
-        return jsonRes(request, { ok: true });
+        if (ctx && typeof ctx.waitUntil === "function") {
+          ctx.waitUntil(bgCleanup());
+        } else {
+          await bgCleanup();
+        }
+
+        return jsonRes(request, {
+          ok: true,
+          deletedFiles: trashedFileIds.length,
+          deletedFolders: trashedFolderIds.size,
+        });
       }
 
       // POST /api/shares (Create 3-hour expiring share link)
