@@ -756,7 +756,7 @@ svg { display: block; flex-shrink: 0; }
   transition: transform 0.16s var(--spring), filter 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
 }
 
-.ios-btn-primary svg, .ios-btn-secondary svg, .ios-btn-danger svg { width: 15px; height: 15px; flex-shrink: 0; }
+.ios-btn-primary svg, .ios-btn-secondary svg { width: 15px; height: 15px; }
 .ios-btn-primary:active, .ios-btn-secondary:active { transform: scale(0.94); }
 
 .ios-btn-primary {
@@ -795,8 +795,6 @@ svg { display: block; flex-shrink: 0; }
   font-size: 13px;
   font-weight: 600;
   letter-spacing: -0.01em;
-  white-space: nowrap;
-  flex-shrink: 0;
   cursor: pointer;
   border: none;
   background: linear-gradient(180deg, #ff5449 0%, #ff3b30 100%);
@@ -1187,22 +1185,6 @@ html[data-theme="dark"] .selection-bar {
 }
 
 .upload-wait-badge svg { width: 16px; height: 16px; }
-
-.folder-upload-bar {
-  width: 100%;
-  height: 4px;
-  border-radius: 999px;
-  background: rgba(252, 132, 36, 0.16);
-  overflow: hidden;
-  margin-top: 6px;
-}
-
-.folder-upload-bar-fill {
-  height: 100%;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #ff9640 0%, #fc7b16 100%);
-  transition: width 0.12s linear;
-}
 
 .item-squircle svg { width: 20px; height: 20px; }
 .item-squircle.folder { background: transparent; width: 54px; height: 48px; border-radius: 0; }

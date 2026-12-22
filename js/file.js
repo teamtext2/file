@@ -111,7 +111,6 @@
     dragItem: null,
     syncingIds: new Set(),
     uploadingItems: [],
-    folderUploadTrackers: new Map(),
     shareMode: null,
     selectedKeys: new Set(),
     selectMode: false,
@@ -758,7 +757,6 @@
     state.files = [];
     state.breadcrumbs = [];
     state.uploadingItems = [];
-    state.folderUploadTrackers.clear();
     state.syncingIds.clear();
     clearThumbCache();
     clearIdbCache();
@@ -766,7 +764,7 @@
   }
 
   function itemsSignature(folders, files) {
-    const fSig = (folders || []).map((f) => `${f.id}:${f.name}:${f.color || ''}:${f.is_starred ? 1 : 0}:${f.updated_at || ''}`).join('|');
+    const fSig = (folders || []).map((f) => `${f.id}:${f.name}:${f.color || ''}:${f.updated_at || ''}`).join('|');
     const iSig = (files || []).map((f) => `${f.id}:${f.name}:${f.is_starred ? 1 : 0}:${f.updated_at || ''}`).join('|');
     return `${fSig}::${iSig}`;
   }
@@ -995,41 +993,10 @@
       const canDrag = !isTrash && !isTouchOnly && !state.shareMode;
       const isSyncing = state.syncingIds.has(f.id);
       const isSelected = state.selectedKeys.has(`folder:${f.id}`);
-      const folderProg = getFolderUploadProgress(f.id);
       const colorInfo = resolveFolderColors(f.color);
       const tagBadge = f.color && f.color !== 'orange'
         ? `<span style="width:7px;height:7px;border-radius:50%;background:${colorInfo.bottom};display:inline-block;"></span>`
         : '';
-
-      if (folderProg) {
-        const r = 14;
-        const circ = 2 * Math.PI * r;
-        const pct = Math.max(0, Math.min(100, folderProg.percent || 0));
-        const offset = circ - (pct / 100) * circ;
-        return `
-          <div class="item-card is-uploading ${isSelected ? 'is-selected' : ''}" data-folder-upload-id="${escapeHtml(f.id)}" data-drag-type="folder" data-drag-id="${escapeHtml(f.id)}" data-drag-name="${escapeHtml(f.name)}">
-            ${isSelected ? '<span class="item-select-check">✓</span>' : ''}
-            <div class="item-card-row">
-              <div class="item-top" data-open-folder="${escapeHtml(f.id)}">
-                <span class="item-squircle folder">${renderFolderSvg(f.color, f.id)}</span>
-                <div class="item-info">
-                  <div class="item-name">${escapeHtml(f.name)}</div>
-                  <div class="item-meta" data-folder-upload-meta>Uploading ${folderProg.completedFiles}/${folderProg.totalFiles} • ${formatBytes(folderProg.loadedBytes)} / ${formatBytes(folderProg.totalBytes)}</div>
-                  <div class="folder-upload-bar"><div class="folder-upload-bar-fill" data-folder-upload-bar style="width:${pct}%"></div></div>
-                </div>
-              </div>
-              <div class="upload-ring-wrap" data-upload-indicator title="${pct}%">
-                <svg class="upload-ring-svg" viewBox="0 0 34 34">
-                  <circle class="upload-ring-track" cx="17" cy="17" r="${r}" />
-                  <circle class="upload-ring-fill" data-upload-ring cx="17" cy="17" r="${r}" stroke-dasharray="${circ.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}" />
-                </svg>
-                <span class="upload-ring-pct" data-upload-pct>${pct}%</span>
-              </div>
-            </div>
-          </div>
-        `;
-      }
-
       return `
         <div class="item-card ${isSyncing ? 'is-syncing' : ''} ${isSelected ? 'is-selected' : ''}" ${canDrag ? 'draggable="true"' : ''} data-drag-type="folder" data-drag-id="${escapeHtml(f.id)}" data-drag-name="${escapeHtml(f.name)}" ${isTrash || state.shareMode ? '' : `data-drop-folder="${escapeHtml(f.id)}"`}>
           ${isSelected ? '<span class="item-select-check">✓</span>' : ''}
@@ -1039,10 +1006,7 @@
               <span class="item-squircle folder">${renderFolderSvg(f.color, f.id)}</span>
               <div class="item-info">
                 <div class="item-name">${escapeHtml(f.name)}</div>
-                <div class="item-meta">
-                  ${tagBadge} Folder
-                  ${f.is_starred ? `<span class="item-star-dot" title="Starred">${SVG.starFill}</span>` : ''}
-                </div>
+                <div class="item-meta">${tagBadge} Folder</div>
               </div>
             </div>
             <button type="button" class="item-menu-btn" data-menu-type="folder" data-menu-id="${escapeHtml(f.id)}" aria-label="More options" title="Options">
@@ -1162,50 +1126,6 @@
     if (pctEl) pctEl.textContent = `${pct}%`;
     if (metaEl) {
       metaEl.textContent = formatUploadStatusLabel(item, pct);
-    }
-  }
-
-  function getFolderUploadProgress(folderId) {
-    const tracker = state.folderUploadTrackers.get(folderId);
-    if (!tracker) return null;
-    let activeLoaded = 0;
-    let activeTotal = 0;
-    for (const item of tracker.activeItems) {
-      activeLoaded += item.loadedBytes || 0;
-      activeTotal += item.totalBytes || 0;
-    }
-    const totalBytes = tracker.completedBytes + activeTotal;
-    const loadedBytes = tracker.completedBytes + activeLoaded;
-    const percent = totalBytes > 0
-      ? Math.min(100, Math.round((loadedBytes / totalBytes) * 100))
-      : (tracker.totalFiles > 0 ? Math.round((tracker.completedFiles / tracker.totalFiles) * 100) : 100);
-    return {
-      percent,
-      loadedBytes,
-      totalBytes,
-      completedFiles: tracker.completedFiles,
-      totalFiles: tracker.totalFiles,
-    };
-  }
-
-  function updateFolderUploadProgressDom(folderId) {
-    const prog = getFolderUploadProgress(folderId);
-    if (!prog) return;
-    const card = document.querySelector(`[data-folder-upload-id="${CSS.escape(folderId)}"]`);
-    if (!card) return;
-    const pct = Math.max(0, Math.min(100, prog.percent || 0));
-    const r = 14;
-    const circ = 2 * Math.PI * r;
-    const offset = circ - (pct / 100) * circ;
-    const ringEl = card.querySelector('[data-upload-ring]');
-    const pctEl = card.querySelector('[data-upload-pct]');
-    const barEl = card.querySelector('[data-folder-upload-bar]');
-    const metaEl = card.querySelector('[data-folder-upload-meta]');
-    if (ringEl) ringEl.style.strokeDashoffset = offset.toFixed(2);
-    if (pctEl) pctEl.textContent = `${pct}%`;
-    if (barEl) barEl.style.width = `${pct}%`;
-    if (metaEl) {
-      metaEl.textContent = `Uploading ${prog.completedFiles}/${prog.totalFiles} • ${formatBytes(prog.loadedBytes)} / ${formatBytes(prog.totalBytes)}`;
     }
   }
 
@@ -1440,13 +1360,12 @@
   let bgPendingBatchCount = 0;
   const BG_UPLOAD_CONCURRENCY = 6;
 
-  function createQueuedUploadItem(file, targetFolderId = null, folderChain = []) {
+  function createQueuedUploadItem(file, targetFolderId = null) {
     const tempId = `up-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const thumbUrl = isPreviewableImage(file.type, file.name) ? URL.createObjectURL(file) : '';
     return {
       tempId,
       targetFolderId: targetFolderId || null,
-      folderChain: Array.isArray(folderChain) ? folderChain : [],
       name: file.name,
       mimeType: file.type,
       loadedBytes: 0,
@@ -1467,9 +1386,6 @@
         uploadItem.totalBytes = total;
         uploadItem.percent = total > 0 ? Math.round((loaded / total) * 100) : 100;
         updateUploadingCardDom(uploadItem);
-        for (const fid of uploadItem.folderChain || []) {
-          updateFolderUploadProgressDom(fid);
-        }
       });
       if (res?.file?.id && isThumbSupported(file.type, file.name)) {
         const isVid = isPreviewableVideo(file.type, file.name);
@@ -1504,18 +1420,6 @@
       }
       showToast(err.message);
     } finally {
-      for (const fid of uploadItem.folderChain || []) {
-        const tracker = state.folderUploadTrackers.get(fid);
-        if (!tracker) continue;
-        tracker.activeItems.delete(uploadItem);
-        tracker.completedFiles += 1;
-        tracker.completedBytes += uploadItem.totalBytes || 0;
-        if (tracker.activeItems.size === 0) {
-          state.folderUploadTrackers.delete(fid);
-        } else {
-          updateFolderUploadProgressDom(fid);
-        }
-      }
       state.uploadingItems = state.uploadingItems.filter((x) => x.tempId !== uploadItem.tempId);
       renderItems();
     }
@@ -1540,30 +1444,11 @@
 
   function enqueueBackgroundUploads(entries) {
     if (!entries.length) return;
-    const batch = entries.map((e) => {
-      const folderChain = Array.isArray(e.folderChain) ? e.folderChain : [];
-      const uploadItem = createQueuedUploadItem(e.file, e.targetFolderId || null, folderChain);
-      for (const fid of folderChain) {
-        let tracker = state.folderUploadTrackers.get(fid);
-        if (!tracker) {
-          tracker = {
-            folderId: fid,
-            totalFiles: 0,
-            completedFiles: 0,
-            completedBytes: 0,
-            activeItems: new Set(),
-          };
-          state.folderUploadTrackers.set(fid, tracker);
-        }
-        tracker.totalFiles += 1;
-        tracker.activeItems.add(uploadItem);
-      }
-      return {
-        file: e.file,
-        targetFolderId: e.targetFolderId || null,
-        uploadItem,
-      };
-    });
+    const batch = entries.map((e) => ({
+      file: e.file,
+      targetFolderId: e.targetFolderId || null,
+      uploadItem: createQueuedUploadItem(e.file, e.targetFolderId || null),
+    }));
     state.uploadingItems.unshift(...batch.map((b) => b.uploadItem));
     bgPendingBatchCount += batch.length;
     bgUploadQueue.push(...batch);
@@ -1580,30 +1465,23 @@
     if (!files.length) return;
 
     const folderMap = new Map();
-    const createdRootFolders = [];
     const ensureFolderPath = (parts) => {
-      let chain = Promise.resolve({ parentId: baseParentId || null, chainIds: [] });
+      let chain = Promise.resolve(baseParentId || null);
       let acc = '';
-      parts.forEach((part, idx) => {
+      for (const part of parts) {
         const curAcc = acc ? `${acc}/${part}` : part;
         acc = curAcc;
-        chain = chain.then(async ({ parentId, chainIds }) => {
-          if (!folderMap.has(curAcc)) {
-            const p = apiFetch('/api/folders', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ name: part, parentId }),
-            }).then((res) => {
-              const folder = res?.folder || null;
-              if (idx === 0 && folder) createdRootFolders.push(folder);
-              return folder?.id || null;
-            });
-            folderMap.set(curAcc, p);
-          }
-          const fid = await folderMap.get(curAcc);
-          return { parentId: fid, chainIds: fid ? [...chainIds, fid] : chainIds };
+        chain = chain.then((parentId) => {
+          if (folderMap.has(curAcc)) return folderMap.get(curAcc);
+          const p = apiFetch('/api/folders', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: part, parentId }),
+          }).then((res) => res?.folder?.id || null);
+          folderMap.set(curAcc, p);
+          return p;
         });
-      });
+      }
       return chain;
     };
 
@@ -1612,19 +1490,10 @@
         const rel = file.webkitRelativePath || file.name;
         const segments = rel.split('/').filter(Boolean);
         const dirParts = segments.slice(0, -1);
-        if (!dirParts.length) return { file, targetFolderId: baseParentId || null, folderChain: [] };
-        const { parentId, chainIds } = await ensureFolderPath(dirParts);
-        return { file, targetFolderId: parentId || null, folderChain: chainIds };
+        const targetFolderId = dirParts.length ? await ensureFolderPath(dirParts) : (baseParentId || null);
+        return { file, targetFolderId };
       })
     );
-
-    if (state.view === 'all' && (baseParentId || null) === (state.folderId || null)) {
-      for (const folder of createdRootFolders) {
-        if (!state.folders.some((x) => x.id === folder.id)) {
-          state.folders.unshift(folder);
-        }
-      }
-    }
 
     enqueueBackgroundUploads(tasks);
     loadItems(true).catch(() => {});
@@ -1661,10 +1530,10 @@
     return new Promise((resolve, reject) => fileEntry.file(resolve, reject));
   }
 
-  async function collectEntryUploadTasks(entry, parentFolderId, tasks, folderChain = [], createdRootFolders = []) {
+  async function collectEntryUploadTasks(entry, parentFolderId, tasks) {
     if (entry.isFile) {
       const file = await fileFromEntry(entry);
-      tasks.push({ file, targetFolderId: parentFolderId || null, folderChain });
+      tasks.push({ file, targetFolderId: parentFolderId || null });
       return;
     }
     if (entry.isDirectory) {
@@ -1673,14 +1542,9 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: entry.name, parentId: parentFolderId || null }),
       });
-      const folder = res?.folder || null;
-      const createdId = folder?.id || null;
-      if (folderChain.length === 0 && folder) {
-        createdRootFolders.push(folder);
-      }
-      const nextChain = createdId ? [...folderChain, createdId] : folderChain;
+      const createdId = res?.folder?.id || null;
       const children = await readAllDirectoryEntries(entry.createReader());
-      await Promise.all(children.map((child) => collectEntryUploadTasks(child, createdId, tasks, nextChain, createdRootFolders)));
+      await Promise.all(children.map((child) => collectEntryUploadTasks(child, createdId, tasks)));
     }
   }
 
@@ -1702,20 +1566,9 @@
     }
 
     const tasks = [];
-    const createdRootFolders = [];
-    await Promise.all(entries.map((entry) => collectEntryUploadTasks(entry, targetFolderId, tasks, [], createdRootFolders)));
-    if (state.view === 'all' && (targetFolderId || null) === (state.folderId || null)) {
-      for (const folder of createdRootFolders) {
-        if (!state.folders.some((x) => x.id === folder.id)) {
-          state.folders.unshift(folder);
-        }
-      }
-    }
+    await Promise.all(entries.map((entry) => collectEntryUploadTasks(entry, targetFolderId, tasks)));
     if (tasks.length) {
       enqueueBackgroundUploads(tasks);
-      loadItems(true).catch(() => {});
-    } else if (createdRootFolders.length) {
-      renderItems();
       loadItems(true).catch(() => {});
     }
   }
@@ -2719,27 +2572,25 @@
           await runWithCardSpinner(id, () => createShareLink('file', id));
         } else if (act === 'share-folder') {
           await runWithCardSpinner(id, () => createShareLink('folder', id));
-        } else if (act === 'star-file' || act === 'star-folder') {
-          const isFolder = act === 'star-folder';
-          const item = (isFolder ? state.folders : state.files).find((x) => x.id === id);
-          if (!item) return;
-          const prev = item.is_starred;
-          item.is_starred = prev ? 0 : 1;
+        } else if (act === 'star-file') {
+          const f = state.files.find((x) => x.id === id);
+          if (!f) return;
+          const prev = f.is_starred;
+          f.is_starred = prev ? 0 : 1;
           try {
             await runWithCardSpinner(id, () =>
-              apiFetch(`/api/${isFolder ? 'folders' : 'files'}/${encodeURIComponent(id)}`, {
+              apiFetch(`/api/files/${encodeURIComponent(id)}`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ isStarred: !prev }),
               })
             );
-            if (state.view === 'starred' && !item.is_starred) {
-              if (isFolder) state.folders = state.folders.filter((x) => x.id !== id);
-              else state.files = state.files.filter((x) => x.id !== id);
+            if (state.view === 'starred' && !f.is_starred) {
+              state.files = state.files.filter((x) => x.id !== id);
               renderItems();
             }
           } catch (err) {
-            item.is_starred = prev;
+            f.is_starred = prev;
             renderItems();
             throw err;
           }
@@ -2861,7 +2712,6 @@
             <button type="button" class="ctx-item" data-ctx-act="open-folder">${SVG.folder}<span>Open Folder</span></button>
             <button type="button" class="ctx-item" data-ctx-act="select-multi-folder">${SVG.checkCircle}<span>Select Multiple</span></button>
             <button type="button" class="ctx-item" data-ctx-act="share-folder">${SVG.share}<span>Share (3h Link)</span></button>
-            <button type="button" class="ctx-item" data-ctx-act="star-folder">${item.is_starred ? SVG.starFill : SVG.star}<span>${item.is_starred ? 'Unstar' : 'Add to Starred'}</span></button>
             <button type="button" class="ctx-item" data-ctx-act="rename-folder">${SVG.edit}<span>Rename</span></button>
             <button type="button" class="ctx-item" data-ctx-act="info-folder">${SVG.info}<span>Folder Info</span></button>
           </div>

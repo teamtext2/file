@@ -14,13 +14,11 @@ CREATE TABLE IF NOT EXISTS file_folders (
   parent_id TEXT DEFAULT NULL,
   name TEXT NOT NULL,
   color TEXT NOT NULL DEFAULT 'orange',
-  is_starred INTEGER NOT NULL DEFAULT 0,
   is_trashed INTEGER NOT NULL DEFAULT 0,
   created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   updated_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 CREATE INDEX IF NOT EXISTS idx_file_folders_user_parent ON file_folders(user_id, parent_id, is_trashed);
-CREATE INDEX IF NOT EXISTS idx_file_folders_user_starred ON file_folders(user_id, is_starred, is_trashed);
 CREATE INDEX IF NOT EXISTS idx_file_folders_user_trashed_updated ON file_folders(user_id, is_trashed, updated_at DESC);
 
 CREATE TABLE IF NOT EXISTS file_items (
