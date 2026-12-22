@@ -697,7 +697,13 @@ async function deleteR2KeysInBatches(env, keys) {
   const concurrency = 4;
   for (let i = 0; i < chunks.length; i += concurrency) {
     await Promise.all(
-      chunks.slice(i, i + concurrency).map((chunk) => env.FILE_BUCKET.delete(chunk).catch(() => {}))
+      chunks.slice(i, i + concurrency).map(async (chunk) => {
+        try {
+          await env.FILE_BUCKET.delete(chunk);
+        } catch {
+          await enqueueR2Deletes(env, chunk).catch(() => {});
+        }
+      })
     );
   }
 }
