@@ -1188,6 +1188,37 @@ html[data-theme="dark"] .selection-bar {
 
 .upload-wait-badge svg { width: 16px; height: 16px; }
 
+.folder-upload-bar-wrap {
+  margin-top: 8px;
+  padding-top: 2px;
+}
+
+.folder-upload-bar-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(252, 132, 36, 0.16);
+  overflow: hidden;
+}
+
+.folder-upload-bar-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ff9640 0%, #fc7b16 100%);
+  transition: width 0.16s ease;
+}
+
+.folder-upload-bar-fill.is-indeterminate {
+  width: 38% !important;
+  animation: folderBarSlide 1.1s ease-in-out infinite;
+}
+
+@keyframes folderBarSlide {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(300%); }
+}
+
 .item-squircle svg { width: 20px; height: 20px; }
 .item-squircle.folder { background: transparent; width: 54px; height: 48px; border-radius: 0; }
 .item-squircle.folder svg { width: 54px; height: 48px; overflow: visible; filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.06)); transition: transform 0.2s var(--spring); }

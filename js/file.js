@@ -111,6 +111,7 @@
     dragItem: null,
     syncingIds: new Set(),
     uploadingItems: [],
+    folderUploads: new Map(),
     shareMode: null,
     selectedKeys: new Set(),
     selectMode: false,
@@ -757,6 +758,7 @@
     state.files = [];
     state.breadcrumbs = [];
     state.uploadingItems = [];
+    state.folderUploads.clear();
     state.syncingIds.clear();
     clearThumbCache();
     clearIdbCache();
@@ -993,12 +995,44 @@
       const canDrag = !isTrash && !isTouchOnly && !state.shareMode;
       const isSyncing = state.syncingIds.has(f.id);
       const isSelected = state.selectedKeys.has(`folder:${f.id}`);
+      const folderUpload = !isTrash ? state.folderUploads.get(f.id) : null;
       const colorInfo = resolveFolderColors(f.color);
       const tagBadge = f.color && f.color !== 'orange'
         ? `<span style="width:7px;height:7px;border-radius:50%;background:${colorInfo.bottom};display:inline-block;"></span>`
         : '';
+
+      let rightControl = `
+        <button type="button" class="item-menu-btn" data-menu-type="folder" data-menu-id="${escapeHtml(f.id)}" aria-label="More options" title="Options">
+          ${SVG.dots}
+        </button>`;
+      let metaHtml = `${tagBadge} Folder`;
+      let progressBarHtml = '';
+
+      if (folderUpload) {
+        const pct = Math.max(0, Math.min(100, folderUpload.percent || 0));
+        const r = 14;
+        const circ = 2 * Math.PI * r;
+        const offset = circ - (pct / 100) * circ;
+        metaHtml = escapeHtml(formatFolderUploadMeta(folderUpload));
+        rightControl = folderUpload.status === 'preparing'
+          ? `<div class="upload-wait-badge" data-folder-upload-indicator title="Preparing...">${SVG.clock}</div>`
+          : `<div class="upload-ring-wrap" data-folder-upload-indicator title="${pct}%">
+               <svg class="upload-ring-svg" viewBox="0 0 34 34">
+                 <circle class="upload-ring-track" cx="17" cy="17" r="${r}" />
+                 <circle class="upload-ring-fill" data-folder-upload-ring cx="17" cy="17" r="${r}" stroke-dasharray="${circ.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}" />
+               </svg>
+               <span class="upload-ring-pct" data-folder-upload-pct>${pct}%</span>
+             </div>`;
+        progressBarHtml = `
+          <div class="folder-upload-bar-wrap">
+            <div class="folder-upload-bar-track">
+              <div class="folder-upload-bar-fill ${folderUpload.status === 'preparing' ? 'is-indeterminate' : ''}" data-folder-upload-bar style="width:${pct}%"></div>
+            </div>
+          </div>`;
+      }
+
       return `
-        <div class="item-card ${isSyncing ? 'is-syncing' : ''} ${isSelected ? 'is-selected' : ''}" ${canDrag ? 'draggable="true"' : ''} data-drag-type="folder" data-drag-id="${escapeHtml(f.id)}" data-drag-name="${escapeHtml(f.name)}" ${isTrash || state.shareMode ? '' : `data-drop-folder="${escapeHtml(f.id)}"`}>
+        <div class="item-card ${isSyncing ? 'is-syncing' : ''} ${isSelected ? 'is-selected' : ''} ${folderUpload ? 'is-uploading' : ''}" ${canDrag ? 'draggable="true"' : ''} data-drag-type="folder" data-drag-id="${escapeHtml(f.id)}" data-drag-name="${escapeHtml(f.name)}" ${isTrash || state.shareMode ? '' : `data-drop-folder="${escapeHtml(f.id)}"`} ${folderUpload ? `data-folder-upload-id="${escapeHtml(f.id)}"` : ''}>
           ${isSelected ? '<span class="item-select-check">✓</span>' : ''}
           ${isSyncing ? '<span class="item-sync-badge" title="Syncing..."><span class="item-sync-spinner"></span></span>' : ''}
           <div class="item-card-row">
@@ -1006,13 +1040,12 @@
               <span class="item-squircle folder">${renderFolderSvg(f.color, f.id)}</span>
               <div class="item-info">
                 <div class="item-name">${escapeHtml(f.name)}</div>
-                <div class="item-meta">${tagBadge} Folder</div>
+                <div class="item-meta" data-folder-upload-meta>${metaHtml}</div>
               </div>
             </div>
-            <button type="button" class="item-menu-btn" data-menu-type="folder" data-menu-id="${escapeHtml(f.id)}" aria-label="More options" title="Options">
-              ${SVG.dots}
-            </button>
+            ${rightControl}
           </div>
+          ${progressBarHtml}
         </div>
       `;
     });
@@ -1126,6 +1159,55 @@
     if (pctEl) pctEl.textContent = `${pct}%`;
     if (metaEl) {
       metaEl.textContent = formatUploadStatusLabel(item, pct);
+    }
+  }
+
+  function computeFolderUploadLoadedBytes(fu) {
+    let activeLoaded = 0;
+    for (const v of fu.activeBytesMap.values()) activeLoaded += v;
+    return Math.min(fu.totalBytes, fu.completedBytes + activeLoaded);
+  }
+
+  function formatFolderUploadMeta(fu) {
+    if (fu.status === 'preparing') return 'Preparing folder...';
+    const loaded = computeFolderUploadLoadedBytes(fu);
+    return `${fu.completedFiles}/${fu.totalFiles} files • ${formatBytes(loaded)} / ${formatBytes(fu.totalBytes)}`;
+  }
+
+  function updateFolderUploadDom(fu) {
+    if (!fu) return;
+    const card = document.querySelector(`[data-folder-upload-id="${CSS.escape(fu.folderId)}"]`);
+    if (!card) return;
+    const pct = Math.max(0, Math.min(100, fu.percent || 0));
+    const r = 14;
+    const circ = 2 * Math.PI * r;
+    const offset = circ - (pct / 100) * circ;
+
+    const ring = card.querySelector('[data-folder-upload-ring]');
+    if (!ring && fu.status === 'uploading') {
+      const ind = card.querySelector('[data-folder-upload-indicator]');
+      if (ind) {
+        ind.outerHTML = `
+          <div class="upload-ring-wrap" data-folder-upload-indicator title="${pct}%">
+            <svg class="upload-ring-svg" viewBox="0 0 34 34">
+              <circle class="upload-ring-track" cx="17" cy="17" r="${r}" />
+              <circle class="upload-ring-fill" data-folder-upload-ring cx="17" cy="17" r="${r}" stroke-dasharray="${circ.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}" />
+            </svg>
+            <span class="upload-ring-pct" data-folder-upload-pct>${pct}%</span>
+          </div>`;
+      }
+    }
+
+    const ringEl = card.querySelector('[data-folder-upload-ring]');
+    const pctEl = card.querySelector('[data-folder-upload-pct]');
+    const metaEl = card.querySelector('[data-folder-upload-meta]');
+    const barEl = card.querySelector('[data-folder-upload-bar]');
+    if (ringEl) ringEl.style.strokeDashoffset = offset.toFixed(2);
+    if (pctEl) pctEl.textContent = `${pct}%`;
+    if (metaEl) metaEl.textContent = formatFolderUploadMeta(fu);
+    if (barEl) {
+      if (fu.status === 'uploading') barEl.classList.remove('is-indeterminate');
+      barEl.style.width = `${pct}%`;
     }
   }
 
@@ -1360,20 +1442,53 @@
   let bgPendingBatchCount = 0;
   const BG_UPLOAD_CONCURRENCY = 6;
 
-  function createQueuedUploadItem(file, targetFolderId = null) {
+  function createQueuedUploadItem(file, targetFolderId = null, folderUploadId = null) {
     const tempId = `up-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const thumbUrl = isPreviewableImage(file.type, file.name) ? URL.createObjectURL(file) : '';
     return {
       tempId,
       targetFolderId: targetFolderId || null,
+      folderUploadId: folderUploadId || null,
       name: file.name,
       mimeType: file.type,
       loadedBytes: 0,
       totalBytes: file.size || 0,
+      rawSize: file.size || 0,
       percent: 0,
       status: 'queued',
       thumbUrl,
     };
+  }
+
+  function updateFolderUploadProgress(uploadItem, loaded, total) {
+    if (!uploadItem.folderUploadId) return;
+    const fu = state.folderUploads.get(uploadItem.folderUploadId);
+    if (!fu) return;
+    const ratio = total > 0 ? Math.min(1, loaded / total) : 1;
+    fu.activeBytesMap.set(uploadItem.tempId, Math.round(ratio * uploadItem.rawSize));
+    const loadedBytes = computeFolderUploadLoadedBytes(fu);
+    fu.percent = fu.totalBytes > 0
+      ? Math.min(100, Math.round((loadedBytes / fu.totalBytes) * 100))
+      : (fu.totalFiles > 0 ? Math.round((fu.completedFiles / fu.totalFiles) * 100) : 0);
+    updateFolderUploadDom(fu);
+  }
+
+  function finishFolderUploadItem(uploadItem) {
+    if (!uploadItem.folderUploadId) return;
+    const fu = state.folderUploads.get(uploadItem.folderUploadId);
+    if (!fu) return;
+    fu.activeBytesMap.delete(uploadItem.tempId);
+    fu.completedBytes += uploadItem.rawSize;
+    fu.completedFiles += 1;
+    if (fu.completedFiles >= fu.totalFiles) {
+      state.folderUploads.delete(uploadItem.folderUploadId);
+      return;
+    }
+    const loadedBytes = computeFolderUploadLoadedBytes(fu);
+    fu.percent = fu.totalBytes > 0
+      ? Math.min(100, Math.round((loadedBytes / fu.totalBytes) * 100))
+      : Math.round((fu.completedFiles / fu.totalFiles) * 100);
+    updateFolderUploadDom(fu);
   }
 
   async function processQueuedUpload(file, targetFolderId, uploadItem) {
@@ -1386,6 +1501,7 @@
         uploadItem.totalBytes = total;
         uploadItem.percent = total > 0 ? Math.round((loaded / total) * 100) : 100;
         updateUploadingCardDom(uploadItem);
+        updateFolderUploadProgress(uploadItem, loaded, total);
       });
       if (res?.file?.id && isThumbSupported(file.type, file.name)) {
         const isVid = isPreviewableVideo(file.type, file.name);
@@ -1420,6 +1536,7 @@
       }
       showToast(err.message);
     } finally {
+      finishFolderUploadItem(uploadItem);
       state.uploadingItems = state.uploadingItems.filter((x) => x.tempId !== uploadItem.tempId);
       renderItems();
     }
@@ -1447,7 +1564,7 @@
     const batch = entries.map((e) => ({
       file: e.file,
       targetFolderId: e.targetFolderId || null,
-      uploadItem: createQueuedUploadItem(e.file, e.targetFolderId || null),
+      uploadItem: createQueuedUploadItem(e.file, e.targetFolderId || null, e.folderUploadId || null),
     }));
     state.uploadingItems.unshift(...batch.map((b) => b.uploadItem));
     bgPendingBatchCount += batch.length;
@@ -1477,7 +1594,13 @@
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ name: part, parentId }),
-          }).then((res) => res?.folder?.id || null);
+          }).then((res) => {
+            const folder = res?.folder;
+            if (folder && !acc.includes('/') && state.view === 'all' && (baseParentId || null) === (state.folderId || null)) {
+              if (!state.folders.some((f) => f.id === folder.id)) state.folders.push(folder);
+            }
+            return folder?.id || null;
+          });
           folderMap.set(curAcc, p);
           return p;
         });
@@ -1491,9 +1614,33 @@
         const segments = rel.split('/').filter(Boolean);
         const dirParts = segments.slice(0, -1);
         const targetFolderId = dirParts.length ? await ensureFolderPath(dirParts) : (baseParentId || null);
-        return { file, targetFolderId };
+        const rootFolderId = dirParts.length ? await folderMap.get(dirParts[0]) : null;
+        return { file, targetFolderId, folderUploadId: rootFolderId || null, rootName: dirParts[0] || '' };
       })
     );
+
+    const byRoot = new Map();
+    for (const t of tasks) {
+      if (!t.folderUploadId) continue;
+      let fu = byRoot.get(t.folderUploadId);
+      if (!fu) {
+        fu = {
+          folderId: t.folderUploadId,
+          name: t.rootName,
+          totalFiles: 0,
+          completedFiles: 0,
+          totalBytes: 0,
+          completedBytes: 0,
+          activeBytesMap: new Map(),
+          percent: 0,
+          status: 'uploading',
+        };
+        byRoot.set(t.folderUploadId, fu);
+        state.folderUploads.set(t.folderUploadId, fu);
+      }
+      fu.totalFiles += 1;
+      fu.totalBytes += t.file.size || 0;
+    }
 
     enqueueBackgroundUploads(tasks);
     loadItems(true).catch(() => {});
@@ -1530,10 +1677,10 @@
     return new Promise((resolve, reject) => fileEntry.file(resolve, reject));
   }
 
-  async function collectEntryUploadTasks(entry, parentFolderId, tasks) {
+  async function collectEntryUploadTasks(entry, parentFolderId, tasks, folderUploadId = null) {
     if (entry.isFile) {
       const file = await fileFromEntry(entry);
-      tasks.push({ file, targetFolderId: parentFolderId || null });
+      tasks.push({ file, targetFolderId: parentFolderId || null, folderUploadId: folderUploadId || null });
       return;
     }
     if (entry.isDirectory) {
@@ -1544,7 +1691,7 @@
       });
       const createdId = res?.folder?.id || null;
       const children = await readAllDirectoryEntries(entry.createReader());
-      await Promise.all(children.map((child) => collectEntryUploadTasks(child, createdId, tasks)));
+      await Promise.all(children.map((child) => collectEntryUploadTasks(child, createdId, tasks, folderUploadId || createdId)));
     }
   }
 
@@ -1565,10 +1712,72 @@
       return;
     }
 
-    const tasks = [];
-    await Promise.all(entries.map((entry) => collectEntryUploadTasks(entry, targetFolderId, tasks)));
-    if (tasks.length) {
-      enqueueBackgroundUploads(tasks);
+    const looseTasks = [];
+    const folderBatches = [];
+
+    await Promise.all(
+      entries.map(async (entry) => {
+        if (entry.isFile) {
+          await collectEntryUploadTasks(entry, targetFolderId, looseTasks, null);
+          return;
+        }
+        if (entry.isDirectory) {
+          const res = await apiFetch('/api/folders', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: entry.name, parentId: targetFolderId || null }),
+          });
+          const createdFolder = res?.folder;
+          const rootFolderId = createdFolder?.id || null;
+          let fu = null;
+          if (rootFolderId) {
+            if (state.view === 'all' && (targetFolderId || null) === (state.folderId || null)) {
+              if (!state.folders.some((f) => f.id === rootFolderId)) {
+                state.folders.push(createdFolder);
+              }
+            }
+            fu = {
+              folderId: rootFolderId,
+              name: entry.name,
+              totalFiles: 0,
+              completedFiles: 0,
+              totalBytes: 0,
+              completedBytes: 0,
+              activeBytesMap: new Map(),
+              percent: 0,
+              status: 'preparing',
+            };
+            state.folderUploads.set(rootFolderId, fu);
+            renderItems();
+          }
+
+          const dirTasks = [];
+          const children = await readAllDirectoryEntries(entry.createReader());
+          await Promise.all(children.map((child) => collectEntryUploadTasks(child, rootFolderId, dirTasks, rootFolderId)));
+
+          if (fu) {
+            if (!dirTasks.length) {
+              state.folderUploads.delete(rootFolderId);
+              renderItems();
+            } else {
+              fu.totalFiles = dirTasks.length;
+              fu.totalBytes = dirTasks.reduce((sum, t) => sum + (t.file.size || 0), 0);
+              fu.status = 'uploading';
+              updateFolderUploadDom(fu);
+              folderBatches.push(...dirTasks);
+            }
+          } else {
+            folderBatches.push(...dirTasks);
+          }
+        }
+      })
+    );
+
+    const allTasks = [...looseTasks, ...folderBatches];
+    if (allTasks.length) {
+      enqueueBackgroundUploads(allTasks);
+      loadItems(true).catch(() => {});
+    } else if (entries.some((e) => e.isDirectory)) {
       loadItems(true).catch(() => {});
     }
   }
