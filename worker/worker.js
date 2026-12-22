@@ -11,7 +11,7 @@ const enc = new TextEncoder();
 const dec = new TextDecoder();
 
 const DEFAULT_SHARE_TTL_SEC = 10800; // 3 hours
-const DEFAULT_MAX_FILE_BYTES = 52428800; // 50 MB
+const DEFAULT_MAX_FILE_BYTES = 5368709120; // 5 GB (R2 single-PUT max)
 const DEFAULT_FREE_QUOTA_BYTES = 1073741824; // 1 GB free per user
 
 let schemaInitPromise = null;
