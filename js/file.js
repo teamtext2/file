@@ -764,7 +764,7 @@
   }
 
   function itemsSignature(folders, files) {
-    const fSig = (folders || []).map((f) => `${f.id}:${f.name}:${f.color || ''}:${f.is_starred ? 1 : 0}:${f.updated_at || ''}`).join('|');
+    const fSig = (folders || []).map((f) => `${f.id}:${f.name}:${f.color || ''}:${f.updated_at || ''}`).join('|');
     const iSig = (files || []).map((f) => `${f.id}:${f.name}:${f.is_starred ? 1 : 0}:${f.updated_at || ''}`).join('|');
     return `${fSig}::${iSig}`;
   }
@@ -1006,10 +1006,7 @@
               <span class="item-squircle folder">${renderFolderSvg(f.color, f.id)}</span>
               <div class="item-info">
                 <div class="item-name">${escapeHtml(f.name)}</div>
-                <div class="item-meta">
-                  ${tagBadge} Folder
-                  ${f.is_starred ? `<span class="item-star-dot" title="Starred">${SVG.starFill}</span>` : ''}
-                </div>
+                <div class="item-meta">${tagBadge} Folder</div>
               </div>
             </div>
             <button type="button" class="item-menu-btn" data-menu-type="folder" data-menu-id="${escapeHtml(f.id)}" aria-label="More options" title="Options">
@@ -1321,7 +1318,6 @@
           await putBlobToPresignedUrl(presign.uploadUrl, encData.cipherBlob, onProgress);
           return await apiFetch('/api/files/commit', {
             method: 'POST',
-            keepalive: true,
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               fileId: presign.fileId,
@@ -1363,84 +1359,6 @@
   let bgActiveWorkers = 0;
   let bgPendingBatchCount = 0;
   const BG_UPLOAD_CONCURRENCY = 6;
-  let uploadWakeLock = null;
-
-  function hasActiveUploads() {
-    return state.uploadingItems.length > 0 || bgUploadQueue.length > 0 || bgActiveWorkers > 0;
-  }
-
-  async function acquireUploadWakeLock() {
-    if (uploadWakeLock || !navigator.wakeLock?.request) return;
-    try {
-      uploadWakeLock = await navigator.wakeLock.request('screen');
-      uploadWakeLock.addEventListener?.('release', () => {
-        uploadWakeLock = null;
-      });
-    } catch {}
-  }
-
-  function releaseUploadWakeLock() {
-    if (!uploadWakeLock) return;
-    try { uploadWakeLock.release(); } catch {}
-    uploadWakeLock = null;
-  }
-
-  function syncUploadGuardState() {
-    const active = hasActiveUploads();
-    if (active) {
-      acquireUploadWakeLock();
-      if ($('fileViewerPage')?.classList.contains('hidden')) {
-        const count = Math.max(1, state.uploadingItems.length);
-        document.title = `Uploading (${count})... — Spac2 File`;
-      }
-    } else {
-      releaseUploadWakeLock();
-      if ($('fileViewerPage')?.classList.contains('hidden')) {
-        document.title = 'Spac2 File';
-      }
-    }
-  }
-
-  window.addEventListener('beforeunload', (e) => {
-    if (!hasActiveUploads()) return;
-    e.preventDefault();
-    e.returnValue = '';
-    return '';
-  });
-
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && hasActiveUploads()) {
-      acquireUploadWakeLock();
-    }
-  });
-
-  async function waitForOnlineIfNeeded() {
-    if (navigator.onLine !== false) return;
-    await new Promise((resolve) => {
-      const done = () => {
-        window.removeEventListener('online', done);
-        clearTimeout(timer);
-        resolve();
-      };
-      const timer = setTimeout(done, 12000);
-      window.addEventListener('online', done);
-    });
-  }
-
-  async function uploadFileWithRetry(file, targetFolderId, onProgress) {
-    const maxAttempts = 3;
-    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-      try {
-        return await uploadFileWithXhr(file, targetFolderId, onProgress);
-      } catch (err) {
-        const msg = String(err?.message || '');
-        const fatal = /quota|exceeds|401|413|unauthorized|invalid/i.test(msg);
-        if (fatal || attempt >= maxAttempts) throw err;
-        await waitForOnlineIfNeeded();
-        await new Promise((r) => setTimeout(r, 1200 * attempt));
-      }
-    }
-  }
 
   function createQueuedUploadItem(file, targetFolderId = null) {
     const tempId = `up-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -1463,7 +1381,7 @@
     updateUploadingCardDom(uploadItem);
 
     try {
-      const res = await uploadFileWithRetry(file, targetFolderId, (loaded, total) => {
+      const res = await uploadFileWithXhr(file, targetFolderId, (loaded, total) => {
         uploadItem.loadedBytes = loaded;
         uploadItem.totalBytes = total;
         uploadItem.percent = total > 0 ? Math.round((loaded / total) * 100) : 100;
@@ -1503,13 +1421,11 @@
       showToast(err.message);
     } finally {
       state.uploadingItems = state.uploadingItems.filter((x) => x.tempId !== uploadItem.tempId);
-      syncUploadGuardState();
       renderItems();
     }
   }
 
   function pumpBackgroundUploadQueue() {
-    syncUploadGuardState();
     while (bgActiveWorkers < BG_UPLOAD_CONCURRENCY && bgUploadQueue.length > 0) {
       const job = bgUploadQueue.shift();
       bgActiveWorkers += 1;
@@ -1517,7 +1433,6 @@
         .finally(() => {
           bgActiveWorkers -= 1;
           bgPendingBatchCount = Math.max(0, bgPendingBatchCount - 1);
-          syncUploadGuardState();
           if (bgUploadQueue.length > 0) {
             pumpBackgroundUploadQueue();
           } else if (bgActiveWorkers === 0 && bgPendingBatchCount === 0) {
@@ -2657,28 +2572,25 @@
           await runWithCardSpinner(id, () => createShareLink('file', id));
         } else if (act === 'share-folder') {
           await runWithCardSpinner(id, () => createShareLink('folder', id));
-        } else if (act === 'star-file' || act === 'star-folder') {
-          const isFolder = act === 'star-folder';
-          const item = (isFolder ? state.folders : state.files).find((x) => x.id === id);
-          if (!item) return;
-          const prev = item.is_starred;
-          item.is_starred = prev ? 0 : 1;
-          renderItems();
+        } else if (act === 'star-file') {
+          const f = state.files.find((x) => x.id === id);
+          if (!f) return;
+          const prev = f.is_starred;
+          f.is_starred = prev ? 0 : 1;
           try {
             await runWithCardSpinner(id, () =>
-              apiFetch(`/api/${isFolder ? 'folders' : 'files'}/${encodeURIComponent(id)}`, {
+              apiFetch(`/api/files/${encodeURIComponent(id)}`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ isStarred: !prev }),
               })
             );
-            if (state.view === 'starred' && !item.is_starred) {
-              if (isFolder) state.folders = state.folders.filter((x) => x.id !== id);
-              else state.files = state.files.filter((x) => x.id !== id);
+            if (state.view === 'starred' && !f.is_starred) {
+              state.files = state.files.filter((x) => x.id !== id);
               renderItems();
             }
           } catch (err) {
-            item.is_starred = prev;
+            f.is_starred = prev;
             renderItems();
             throw err;
           }
@@ -2800,7 +2712,6 @@
             <button type="button" class="ctx-item" data-ctx-act="open-folder">${SVG.folder}<span>Open Folder</span></button>
             <button type="button" class="ctx-item" data-ctx-act="select-multi-folder">${SVG.checkCircle}<span>Select Multiple</span></button>
             <button type="button" class="ctx-item" data-ctx-act="share-folder">${SVG.share}<span>Share (3h Link)</span></button>
-            <button type="button" class="ctx-item" data-ctx-act="star-folder">${item.is_starred ? SVG.starFill : SVG.star}<span>${item.is_starred ? 'Unstar' : 'Add to Starred'}</span></button>
             <button type="button" class="ctx-item" data-ctx-act="rename-folder">${SVG.edit}<span>Rename</span></button>
             <button type="button" class="ctx-item" data-ctx-act="info-folder">${SVG.info}<span>Folder Info</span></button>
           </div>
