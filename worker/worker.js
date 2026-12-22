@@ -32,11 +32,13 @@ async function ensureSchema(env) {
         parent_id TEXT DEFAULT NULL,
         name TEXT NOT NULL,
         color TEXT NOT NULL DEFAULT 'orange',
+        is_starred INTEGER NOT NULL DEFAULT 0,
         is_trashed INTEGER NOT NULL DEFAULT 0,
         created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
         updated_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
       )`),
       env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_file_folders_user_parent ON file_folders(user_id, parent_id, is_trashed)`),
+      env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_file_folders_user_starred ON file_folders(user_id, is_starred, is_trashed)`),
       env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_file_folders_user_trashed_updated ON file_folders(user_id, is_trashed, updated_at DESC)`),
       env.DB.prepare(`CREATE TABLE IF NOT EXISTS file_items (
         id TEXT PRIMARY KEY,
@@ -89,6 +91,7 @@ async function ensureSchema(env) {
       .then(() =>
         Promise.allSettled([
           env.DB.prepare("ALTER TABLE file_folders ADD COLUMN color TEXT NOT NULL DEFAULT 'orange'").run(),
+          env.DB.prepare("ALTER TABLE file_folders ADD COLUMN is_starred INTEGER NOT NULL DEFAULT 0").run(),
           env.DB.prepare("ALTER TABLE file_items ADD COLUMN thumb_r2_key TEXT DEFAULT NULL").run(),
           env.DB.prepare("ALTER TABLE file_items ADD COLUMN thumb_wrapped_dek TEXT DEFAULT NULL").run(),
           env.DB.prepare("ALTER TABLE file_items ADD COLUMN thumb_dek_iv TEXT DEFAULT NULL").run(),
@@ -1235,7 +1238,7 @@ export default {
         if (q) {
           const like = `%${q}%`;
           const fRes = await env.DB.prepare(
-            "SELECT id, parent_id, name, color, is_trashed, created_at, updated_at FROM file_folders WHERE user_id = ? AND is_trashed = 0 AND LOWER(name) LIKE ? ORDER BY name ASC"
+            "SELECT id, parent_id, name, color, is_starred, is_trashed, created_at, updated_at FROM file_folders WHERE user_id = ? AND is_trashed = 0 AND LOWER(name) LIKE ? ORDER BY name ASC"
           )
             .bind(uid, like)
             .all();
@@ -1247,11 +1250,19 @@ export default {
           folders = fRes.results || [];
           files = iRes.results || [];
         } else if (view === "starred") {
-          const iRes = await env.DB.prepare(
-            "SELECT id, folder_id, name, mime_type, size_bytes, sha256_plain, is_starred, is_trashed, created_at, updated_at FROM file_items WHERE user_id = ? AND is_starred = 1 AND is_trashed = 0 ORDER BY updated_at DESC"
-          )
-            .bind(uid)
-            .all();
+          const [fRes, iRes] = await Promise.all([
+            env.DB.prepare(
+              "SELECT id, parent_id, name, color, is_starred, is_trashed, created_at, updated_at FROM file_folders WHERE user_id = ? AND is_starred = 1 AND is_trashed = 0 ORDER BY updated_at DESC"
+            )
+              .bind(uid)
+              .all(),
+            env.DB.prepare(
+              "SELECT id, folder_id, name, mime_type, size_bytes, sha256_plain, is_starred, is_trashed, created_at, updated_at FROM file_items WHERE user_id = ? AND is_starred = 1 AND is_trashed = 0 ORDER BY updated_at DESC"
+            )
+              .bind(uid)
+              .all(),
+          ]);
+          folders = fRes.results || [];
           files = iRes.results || [];
         } else if (view === "recent") {
           const iRes = await env.DB.prepare(
@@ -1262,7 +1273,7 @@ export default {
           files = iRes.results || [];
         } else if (view === "trash") {
           const fRes = await env.DB.prepare(
-            "SELECT id, parent_id, name, color, is_trashed, created_at, updated_at FROM file_folders WHERE user_id = ? AND is_trashed = 1 ORDER BY updated_at DESC"
+            "SELECT id, parent_id, name, color, is_starred, is_trashed, created_at, updated_at FROM file_folders WHERE user_id = ? AND is_trashed = 1 ORDER BY updated_at DESC"
           )
             .bind(uid)
             .all();
@@ -1276,12 +1287,12 @@ export default {
         } else {
           const fRes = folderId
             ? await env.DB.prepare(
-                "SELECT id, parent_id, name, color, is_trashed, created_at, updated_at FROM file_folders WHERE user_id = ? AND parent_id = ? AND is_trashed = 0 ORDER BY name ASC"
+                "SELECT id, parent_id, name, color, is_starred, is_trashed, created_at, updated_at FROM file_folders WHERE user_id = ? AND parent_id = ? AND is_trashed = 0 ORDER BY name ASC"
               )
                 .bind(uid, folderId)
                 .all()
             : await env.DB.prepare(
-                "SELECT id, parent_id, name, color, is_trashed, created_at, updated_at FROM file_folders WHERE user_id = ? AND parent_id IS NULL AND is_trashed = 0 ORDER BY name ASC"
+                "SELECT id, parent_id, name, color, is_starred, is_trashed, created_at, updated_at FROM file_folders WHERE user_id = ? AND parent_id IS NULL AND is_trashed = 0 ORDER BY name ASC"
               )
                 .bind(uid)
                 .all();
@@ -1333,6 +1344,7 @@ export default {
         if (!existing) return errRes(request, 404, "Folder not found");
 
         const name = body.name !== undefined ? sanitizeName(body.name, existing.name) : existing.name;
+        const isStarred = body.isStarred !== undefined ? (body.isStarred ? 1 : 0) : (existing.is_starred ? 1 : 0);
         const isTrashed = body.isTrashed !== undefined ? (body.isTrashed ? 1 : 0) : existing.is_trashed;
         const parentId = body.parentId !== undefined ? body.parentId : existing.parent_id;
         const color = body.color !== undefined
@@ -1347,9 +1359,9 @@ export default {
         }
 
         await env.DB.prepare(
-          "UPDATE file_folders SET name = ?, is_trashed = ?, parent_id = ?, color = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ? AND user_id = ?"
+          "UPDATE file_folders SET name = ?, is_starred = ?, is_trashed = ?, parent_id = ?, color = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ? AND user_id = ?"
         )
-          .bind(name, isTrashed, parentId, color, id, uid)
+          .bind(name, isStarred, isTrashed, parentId, color, id, uid)
           .run();
 
         if (body.isTrashed !== undefined) {

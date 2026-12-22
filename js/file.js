@@ -764,7 +764,7 @@
   }
 
   function itemsSignature(folders, files) {
-    const fSig = (folders || []).map((f) => `${f.id}:${f.name}:${f.color || ''}:${f.updated_at || ''}`).join('|');
+    const fSig = (folders || []).map((f) => `${f.id}:${f.name}:${f.color || ''}:${f.is_starred ? 1 : 0}:${f.updated_at || ''}`).join('|');
     const iSig = (files || []).map((f) => `${f.id}:${f.name}:${f.is_starred ? 1 : 0}:${f.updated_at || ''}`).join('|');
     return `${fSig}::${iSig}`;
   }
@@ -1006,7 +1006,10 @@
               <span class="item-squircle folder">${renderFolderSvg(f.color, f.id)}</span>
               <div class="item-info">
                 <div class="item-name">${escapeHtml(f.name)}</div>
-                <div class="item-meta">${tagBadge} Folder</div>
+                <div class="item-meta">
+                  ${tagBadge} Folder
+                  ${f.is_starred ? `<span class="item-star-dot" title="Starred">${SVG.starFill}</span>` : ''}
+                </div>
               </div>
             </div>
             <button type="button" class="item-menu-btn" data-menu-type="folder" data-menu-id="${escapeHtml(f.id)}" aria-label="More options" title="Options">
@@ -2654,25 +2657,28 @@
           await runWithCardSpinner(id, () => createShareLink('file', id));
         } else if (act === 'share-folder') {
           await runWithCardSpinner(id, () => createShareLink('folder', id));
-        } else if (act === 'star-file') {
-          const f = state.files.find((x) => x.id === id);
-          if (!f) return;
-          const prev = f.is_starred;
-          f.is_starred = prev ? 0 : 1;
+        } else if (act === 'star-file' || act === 'star-folder') {
+          const isFolder = act === 'star-folder';
+          const item = (isFolder ? state.folders : state.files).find((x) => x.id === id);
+          if (!item) return;
+          const prev = item.is_starred;
+          item.is_starred = prev ? 0 : 1;
+          renderItems();
           try {
             await runWithCardSpinner(id, () =>
-              apiFetch(`/api/files/${encodeURIComponent(id)}`, {
+              apiFetch(`/api/${isFolder ? 'folders' : 'files'}/${encodeURIComponent(id)}`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ isStarred: !prev }),
               })
             );
-            if (state.view === 'starred' && !f.is_starred) {
-              state.files = state.files.filter((x) => x.id !== id);
+            if (state.view === 'starred' && !item.is_starred) {
+              if (isFolder) state.folders = state.folders.filter((x) => x.id !== id);
+              else state.files = state.files.filter((x) => x.id !== id);
               renderItems();
             }
           } catch (err) {
-            f.is_starred = prev;
+            item.is_starred = prev;
             renderItems();
             throw err;
           }
@@ -2794,6 +2800,7 @@
             <button type="button" class="ctx-item" data-ctx-act="open-folder">${SVG.folder}<span>Open Folder</span></button>
             <button type="button" class="ctx-item" data-ctx-act="select-multi-folder">${SVG.checkCircle}<span>Select Multiple</span></button>
             <button type="button" class="ctx-item" data-ctx-act="share-folder">${SVG.share}<span>Share (3h Link)</span></button>
+            <button type="button" class="ctx-item" data-ctx-act="star-folder">${item.is_starred ? SVG.starFill : SVG.star}<span>${item.is_starred ? 'Unstar' : 'Add to Starred'}</span></button>
             <button type="button" class="ctx-item" data-ctx-act="rename-folder">${SVG.edit}<span>Rename</span></button>
             <button type="button" class="ctx-item" data-ctx-act="info-folder">${SVG.info}<span>Folder Info</span></button>
           </div>

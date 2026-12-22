@@ -795,6 +795,7 @@ svg { display: block; flex-shrink: 0; }
   font-size: 13px;
   font-weight: 600;
   letter-spacing: -0.01em;
+  white-space: nowrap;
   cursor: pointer;
   border: none;
   background: linear-gradient(180deg, #ff5449 0%, #ff3b30 100%);
@@ -802,6 +803,9 @@ svg { display: block; flex-shrink: 0; }
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 6px 16px rgba(255, 59, 48, 0.26);
   transition: transform 0.16s var(--spring), filter 0.16s ease, box-shadow 0.16s ease;
 }
+
+.ios-btn-danger.hidden { display: none; }
+.ios-btn-danger svg { width: 15px; height: 15px; flex-shrink: 0; }
 
 .ios-btn-danger:hover { filter: brightness(1.04); }
 .ios-btn-danger:active { transform: scale(0.94); }
