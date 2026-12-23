@@ -6,6 +6,55 @@
 
   const AUTH_BASE = 'https://sever.spac2.com';
   const API_BASE = window.SPAC2_FILE_API || 'https://spac2file.text2os.com';
+  const SYNC_BASE = 'https://sync.sever.spac2.com';
+  const WORKSPACE_PAGE_SIZE = 10;
+  const WORKSPACE_CACHE_TTL_MS = 2 * 60 * 1000;
+
+  const WORKSPACE_APP_META = {
+    doc: {
+      name: 'Space Doc',
+      badge: 'DOC',
+      icon: 'https://cdn1.spac2.com/app/doc/apple-touch-icon.png',
+      url: (id) => `https://spac2.com/app/doc/#DOC/${encodeURIComponent(id)}`,
+    },
+    table: {
+      name: 'Spac2 Table',
+      badge: 'TABLE',
+      icon: 'https://cdn1.spac2.com/app/table/apple-touch-icon.png',
+      url: (id) => `https://spac2.com/app/table/#${encodeURIComponent(id)}`,
+    },
+    note: {
+      name: 'Spac2 Note',
+      badge: 'NOTE',
+      icon: 'https://cdn1.spac2.com/app/note/apple-touch-icon.png',
+      url: (id) => `https://spac2.com/app/note/#NOTE/${encodeURIComponent(id)}`,
+    },
+    mindmap: {
+      name: 'Spac2 Mindmap',
+      badge: 'MINDMAP',
+      icon: 'https://cdn1.spac2.com/app/mindmap/apple-touch-icon.png',
+      url: (id) => `https://spac2.com/app/mindmap/#MINDMAP/${encodeURIComponent(id)}`,
+    },
+    task: {
+      name: 'Spac2 Task',
+      badge: 'TASK',
+      icon: 'https://cdn1.spac2.com/app/task/apple-touch-icon.png',
+      url: (id) => `https://spac2.com/app/task/#TASK/${encodeURIComponent(id)}`,
+    },
+  };
+
+  const workspaceState = {
+    items: [],
+    visibleCount: WORKSPACE_PAGE_SIZE,
+    appFilter: 'all',
+    loading: false,
+    loadingMore: false,
+    fetchedAt: 0,
+    userId: '',
+    docOffset: 0,
+    docHasMore: false,
+    observer: null,
+  };
 
   const SVG = {
     folder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>',
@@ -750,6 +799,22 @@
     });
   }
 
+  function resetWorkspaceState() {
+    workspaceState.items = [];
+    workspaceState.visibleCount = WORKSPACE_PAGE_SIZE;
+    workspaceState.appFilter = 'all';
+    workspaceState.loading = false;
+    workspaceState.loadingMore = false;
+    workspaceState.fetchedAt = 0;
+    workspaceState.userId = '';
+    workspaceState.docOffset = 0;
+    workspaceState.docHasMore = false;
+    $('workspaceProjectsSection')?.classList.add('hidden');
+    $('uploadedSectionHeader')?.classList.add('hidden');
+    const wsContainer = $('workspaceProjectsContainer');
+    if (wsContainer) wsContainer.innerHTML = '';
+  }
+
   function resetSessionState() {
     state.user = null;
     state.lastToken = '';
@@ -764,6 +829,7 @@
     state.syncingIds.clear();
     clearThumbCache();
     clearIdbCache();
+    resetWorkspaceState();
     syncAuthUI();
   }
 
@@ -827,6 +893,12 @@
         renderBreadcrumbs();
         renderItems();
       }
+    }
+
+    if (shouldShowWorkspaceSection()) {
+      loadWorkspaceProjects(forceNetwork).catch(() => {});
+    } else {
+      renderWorkspaceSection();
     }
   }
 
@@ -989,13 +1061,17 @@
       (u) => state.view === 'all' && (u.targetFolderId || null) === (state.folderId || null)
     );
     const hasItems = visibleUploads.length > 0 || state.folders.length > 0 || state.files.length > 0;
+    const showWorkspace = shouldShowWorkspaceSection();
     const emptyTrashBtn = $('btnEmptyTrash');
     if (emptyTrashBtn) {
       emptyTrashBtn.classList.toggle('hidden', !(state.view === 'trash' && (state.folders.length > 0 || state.files.length > 0)));
     }
-    $('emptyState').classList.toggle('hidden', hasItems);
+    const hasWorkspaceContent = showWorkspace && (workspaceState.loading || workspaceState.items.length > 0);
+    $('uploadedSectionHeader')?.classList.toggle('hidden', !(showWorkspace && hasItems));
+    $('emptyState').classList.toggle('hidden', hasItems || hasWorkspaceContent);
     if (!hasItems) {
       container.innerHTML = '';
+      renderWorkspaceSection();
       return;
     }
 
@@ -1155,6 +1231,282 @@
     container.innerHTML = [...uploadingCards, ...folderCards, ...fileCards].join('');
     hydrateImageThumbnails();
     updateSelectionBar();
+    renderWorkspaceSection();
+  }
+
+  /* -------------------- Spac2 Workspace Projects (Lazy + Infinite Scroll) -------------------- */
+  function shouldShowWorkspaceSection() {
+    if (!state.user || state.shareMode) return false;
+    if (state.view === 'trash' || state.view === 'starred') return false;
+    if (state.view === 'all' && state.folderId) return false;
+    return true;
+  }
+
+  function getWorkspaceSyncHeaders() {
+    const headers = { 'Content-Type': 'application/json' };
+    const token = getAuthToken();
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    const u = state.user;
+    if (u) {
+      const uid = u.user_id || u.id || u.sub;
+      if (uid) headers['X-User-Id'] = String(uid);
+      if (u.email) headers['X-User-Email'] = String(u.email);
+      if (u.username || u.name) headers['X-User-Name'] = String(u.username || u.name);
+    }
+    return headers;
+  }
+
+  function parseTimestampMs(raw) {
+    if (!raw) return 0;
+    if (typeof raw === 'number' && Number.isFinite(raw)) {
+      return raw < 1e12 ? raw * 1000 : raw;
+    }
+    const asNum = Number(raw);
+    if (Number.isFinite(asNum) && asNum > 0) {
+      return asNum < 1e12 ? asNum * 1000 : asNum;
+    }
+    const parsed = Date.parse(String(raw));
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+
+  function formatRelativeTime(ms) {
+    if (!ms) return 'Recent';
+    const diff = Date.now() - ms;
+    if (diff < 60000) return 'Just now';
+    if (diff < 3600000) return `${Math.floor(diff / 60000)}m ago`;
+    if (diff < 86400000) return `${Math.floor(diff / 3600000)}h ago`;
+    if (diff < 604800000) return `${Math.floor(diff / 86400000)}d ago`;
+    return new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  }
+
+  function normalizeWorkspaceItem(appType, raw) {
+    if (!raw || !raw.id) return null;
+    if (raw.is_deleted || raw.deleted || raw.inTrash || raw.in_trash) return null;
+    const meta = WORKSPACE_APP_META[appType];
+    if (!meta) return null;
+    const id = String(raw.id);
+    const defaultTitle = `Untitled ${meta.badge}`;
+    const title = String(raw.title || raw.name || defaultTitle).trim() || defaultTitle;
+    const updatedAt = parseTimestampMs(
+      raw.updated || raw.updatedAt || raw.updated_at || raw.lastEdited || raw.created_at || raw.createdAt
+    );
+    return {
+      key: `${appType}:${id}`,
+      id,
+      appType,
+      appName: meta.name,
+      badge: meta.badge,
+      icon: meta.icon,
+      title,
+      updatedAt,
+      url: meta.url(id),
+    };
+  }
+
+  function mergeWorkspaceItems(existing, incoming) {
+    const map = new Map();
+    for (const item of existing) map.set(item.key, item);
+    for (const item of incoming) {
+      if (!item) continue;
+      const prev = map.get(item.key);
+      if (!prev || item.updatedAt >= prev.updatedAt) map.set(item.key, item);
+    }
+    return Array.from(map.values()).sort((a, b) => b.updatedAt - a.updatedAt);
+  }
+
+  async function fetchWorkspaceAppProjects(appType, extraQuery = '') {
+    const headers = getWorkspaceSyncHeaders();
+    if (!headers['Authorization']) return { items: [], hasMore: false, nextOffset: 0 };
+    const qs = `since_rev=0&check_session=1${extraQuery ? '&' + extraQuery : ''}`;
+    const res = await fetch(`${SYNC_BASE}/api/sync/${appType}?${qs}`, { method: 'GET', headers });
+    if (!res.ok) return { items: [], hasMore: false, nextOffset: 0 };
+    const data = await res.json();
+    if (data?.status !== 'success') return { items: [], hasMore: false, nextOffset: 0 };
+    const rawList = Array.isArray(data.items)
+      ? data.items
+      : (Array.isArray(data.projects) ? data.projects : []);
+    const items = [];
+    for (const row of rawList) {
+      const normalized = normalizeWorkspaceItem(appType, row);
+      if (normalized) items.push(normalized);
+    }
+    return {
+      items,
+      hasMore: Boolean(data.has_more),
+      nextOffset: Number(data.next_offset || rawList.length || 0),
+    };
+  }
+
+  async function loadWorkspaceProjects(force = false) {
+    if (!state.user || !getAuthToken()) return;
+    const uid = String(state.user.user_id || state.user.id || '');
+    const now = Date.now();
+    if (
+      !force &&
+      workspaceState.userId === uid &&
+      workspaceState.items.length > 0 &&
+      now - workspaceState.fetchedAt < WORKSPACE_CACHE_TTL_MS
+    ) {
+      renderWorkspaceSection();
+      return;
+    }
+    if (workspaceState.loading) return;
+
+    workspaceState.loading = true;
+    workspaceState.userId = uid;
+    if (force) workspaceState.visibleCount = WORKSPACE_PAGE_SIZE;
+    renderWorkspaceSection();
+
+    try {
+      const [docRes, tableRes, noteRes, mindmapRes, taskRes] = await Promise.allSettled([
+        fetchWorkspaceAppProjects('doc', `limit=${WORKSPACE_PAGE_SIZE}&offset=0`),
+        fetchWorkspaceAppProjects('table'),
+        fetchWorkspaceAppProjects('note'),
+        fetchWorkspaceAppProjects('mindmap'),
+        fetchWorkspaceAppProjects('task'),
+      ]);
+
+      if (!state.user || String(state.user.user_id || state.user.id || '') !== uid) return;
+
+      const collected = [];
+      if (docRes.status === 'fulfilled') {
+        collected.push(...docRes.value.items);
+        workspaceState.docHasMore = docRes.value.hasMore;
+        workspaceState.docOffset = docRes.value.nextOffset;
+      }
+      for (const r of [tableRes, noteRes, mindmapRes, taskRes]) {
+        if (r.status === 'fulfilled') collected.push(...r.value.items);
+      }
+
+      workspaceState.items = mergeWorkspaceItems([], collected);
+      workspaceState.fetchedAt = Date.now();
+    } finally {
+      workspaceState.loading = false;
+      renderWorkspaceSection();
+    }
+  }
+
+  async function loadMoreWorkspaceProjects() {
+    if (workspaceState.loading || workspaceState.loadingMore || !state.user) return;
+    const filtered = getFilteredWorkspaceItems();
+    if (workspaceState.visibleCount < filtered.length) {
+      workspaceState.visibleCount += WORKSPACE_PAGE_SIZE;
+      renderWorkspaceSection();
+      return;
+    }
+
+    const canFetchMoreDocs =
+      workspaceState.docHasMore &&
+      (workspaceState.appFilter === 'all' || workspaceState.appFilter === 'doc') &&
+      !state.searchQuery;
+    if (!canFetchMoreDocs) return;
+
+    workspaceState.loadingMore = true;
+    renderWorkspaceSection();
+    try {
+      const res = await fetchWorkspaceAppProjects(
+        'doc',
+        `limit=${WORKSPACE_PAGE_SIZE}&offset=${workspaceState.docOffset}`
+      );
+      workspaceState.docHasMore = res.hasMore;
+      workspaceState.docOffset = res.nextOffset;
+      if (res.items.length > 0) {
+        workspaceState.items = mergeWorkspaceItems(workspaceState.items, res.items);
+      }
+      workspaceState.visibleCount += WORKSPACE_PAGE_SIZE;
+    } finally {
+      workspaceState.loadingMore = false;
+      renderWorkspaceSection();
+    }
+  }
+
+  function getFilteredWorkspaceItems() {
+    const q = (state.searchQuery || '').trim().toLowerCase();
+    const filter = workspaceState.appFilter;
+    return workspaceState.items.filter((item) => {
+      if (filter !== 'all' && item.appType !== filter) return false;
+      if (q) {
+        const hay = `${item.title} ${item.appName} ${item.badge}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }
+
+  function renderWorkspaceSection() {
+    const section = $('workspaceProjectsSection');
+    const container = $('workspaceProjectsContainer');
+    const emptyEl = $('workspaceEmptyState');
+    const sentinel = $('workspaceLoadMoreSentinel');
+    if (!section || !container) return;
+
+    if (!shouldShowWorkspaceSection()) {
+      section.classList.add('hidden');
+      $('uploadedSectionHeader')?.classList.add('hidden');
+      return;
+    }
+
+    const filtered = getFilteredWorkspaceItems();
+    const hasUploaded = state.folders.length > 0 || state.files.length > 0 || state.uploadingItems.length > 0;
+    $('uploadedSectionHeader')?.classList.toggle('hidden', !hasUploaded);
+    $('emptyState')?.classList.toggle('hidden', hasUploaded || workspaceState.loading || workspaceState.items.length > 0);
+
+    if (!workspaceState.loading && workspaceState.items.length === 0) {
+      section.classList.add('hidden');
+      return;
+    }
+
+    section.classList.remove('hidden');
+    container.className = state.viewMode === 'list' ? 'items-list' : 'items-grid';
+
+    if (workspaceState.loading && workspaceState.items.length === 0) {
+      emptyEl?.classList.add('hidden');
+      sentinel?.classList.add('hidden');
+      container.innerHTML =
+        '<div class="viewer-loading" style="padding:20px 16px;grid-column:1/-1;"><div class="viewer-spinner"></div><span>Loading Spac2 Workspace projects...</span></div>';
+      return;
+    }
+
+    const visibleItems = filtered.slice(0, workspaceState.visibleCount);
+    if (visibleItems.length === 0) {
+      container.innerHTML = '';
+      emptyEl?.classList.remove('hidden');
+      sentinel?.classList.add('hidden');
+      return;
+    }
+
+    emptyEl?.classList.add('hidden');
+    container.innerHTML = visibleItems
+      .map(
+        (item) => `
+      <div class="item-card workspace-card" data-ws-url="${escapeHtml(item.url)}" role="link" tabindex="0" title="Open in ${escapeHtml(item.appName)}">
+        <div class="item-card-row">
+          <div class="item-top">
+            <span class="item-squircle workspace-app">
+              <img class="workspace-app-icon" src="${escapeHtml(item.icon)}" alt="${escapeHtml(item.appName)}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='/apple-touch-icon.png';" />
+            </span>
+            <div class="item-info">
+              <div class="item-name">${escapeHtml(item.title)}</div>
+              <div class="item-meta">
+                <span class="workspace-app-badge ${escapeHtml(item.appType)}">${escapeHtml(item.badge)}</span>
+                <span>${escapeHtml(formatRelativeTime(item.updatedAt))}</span>
+              </div>
+            </div>
+          </div>
+          <span class="workspace-open-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+          </span>
+        </div>
+      </div>`
+      )
+      .join('');
+
+    const hasMoreLocal = workspaceState.visibleCount < filtered.length;
+    const hasMoreRemote =
+      workspaceState.docHasMore &&
+      (workspaceState.appFilter === 'all' || workspaceState.appFilter === 'doc') &&
+      !state.searchQuery;
+    sentinel?.classList.toggle('hidden', !(workspaceState.loadingMore || hasMoreLocal || hasMoreRemote));
   }
 
   function updateSelectionBar() {
@@ -4241,6 +4593,50 @@
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') closeItemContextMenu();
     });
+
+    const wsFilterBar = $('workspaceFilterBar');
+    if (wsFilterBar) {
+      wsFilterBar.addEventListener('click', (e) => {
+        const pill = e.target.closest('[data-ws-filter]');
+        if (!pill) return;
+        const nextFilter = pill.dataset.wsFilter || 'all';
+        workspaceState.appFilter = nextFilter;
+        workspaceState.visibleCount = WORKSPACE_PAGE_SIZE;
+        wsFilterBar.querySelectorAll('.workspace-filter-pill').forEach((btn) => {
+          btn.classList.toggle('active', btn === pill);
+        });
+        renderWorkspaceSection();
+      });
+    }
+
+    const wsContainer = $('workspaceProjectsContainer');
+    if (wsContainer) {
+      wsContainer.addEventListener('click', (e) => {
+        const card = e.target.closest('[data-ws-url]');
+        if (!card) return;
+        window.open(card.dataset.wsUrl, '_blank', 'noopener,noreferrer');
+      });
+      wsContainer.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        const card = e.target.closest('[data-ws-url]');
+        if (!card) return;
+        e.preventDefault();
+        window.open(card.dataset.wsUrl, '_blank', 'noopener,noreferrer');
+      });
+    }
+
+    const wsSentinel = $('workspaceLoadMoreSentinel');
+    if (wsSentinel && 'IntersectionObserver' in window) {
+      workspaceState.observer = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((entry) => entry.isIntersecting)) {
+            loadMoreWorkspaceProjects().catch(() => {});
+          }
+        },
+        { rootMargin: '160px 0px' }
+      );
+      workspaceState.observer.observe(wsSentinel);
+    }
 
     let syncInFlight = false;
     const syncSharedSession = async () => {
