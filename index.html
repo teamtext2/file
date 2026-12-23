@@ -237,13 +237,6 @@
           </button>
         </div>
 
-        <div id="uploadedSectionHeader" class="drive-section-header hidden">
-          <div class="drive-section-title-group">
-            <h2 class="drive-section-title">Uploaded Files</h2>
-            <span class="drive-section-pill">AES-256-GCM</span>
-          </div>
-        </div>
-
         <div id="itemsContainer" class="items-grid"></div>
         <div id="emptyState" class="empty-state hidden">
           <div class="empty-ico">
@@ -252,31 +245,6 @@
           <h3 id="emptyTitle">This folder is empty</h3>
           <p>Drag &amp; drop files here or tap <strong>Upload</strong> to store encrypted files.</p>
         </div>
-
-        <!-- Spac2 Workspace Internal Projects Section (shown when logged in) -->
-        <section id="workspaceProjectsSection" class="workspace-section hidden" aria-label="Spac2 Workspace Projects">
-          <div class="drive-section-divider"></div>
-          <div class="drive-section-header">
-            <div class="drive-section-title-group">
-              <h2 class="drive-section-title">Spac2 Workspace</h2>
-              <span class="drive-section-pill workspace">Internal Projects</span>
-            </div>
-            <div id="workspaceFilterBar" class="workspace-filter-bar" role="tablist" aria-label="Filter workspace projects">
-              <button type="button" class="workspace-filter-pill active" data-ws-filter="all">All</button>
-              <button type="button" class="workspace-filter-pill" data-ws-filter="doc">Doc</button>
-              <button type="button" class="workspace-filter-pill" data-ws-filter="table">Table</button>
-              <button type="button" class="workspace-filter-pill" data-ws-filter="note">Note</button>
-              <button type="button" class="workspace-filter-pill" data-ws-filter="mindmap">Mindmap</button>
-              <button type="button" class="workspace-filter-pill" data-ws-filter="task">Task</button>
-            </div>
-          </div>
-          <div id="workspaceProjectsContainer" class="items-grid"></div>
-          <div id="workspaceEmptyState" class="workspace-empty hidden">No matching workspace projects.</div>
-          <div id="workspaceLoadMoreSentinel" class="workspace-sentinel hidden" aria-hidden="true">
-            <div class="viewer-spinner"></div>
-            <span>Loading more projects...</span>
-          </div>
-        </section>
       </main>
     </div>
   </div>
