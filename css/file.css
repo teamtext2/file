@@ -41,6 +41,7 @@ html[data-theme="dark"] .sidebar-account-box,
 html[data-theme="dark"] .ios-btn-secondary,
 html[data-theme="dark"] .settings-seg-btn.active,
 html[data-theme="dark"] .settings-pill,
+html[data-theme="dark"] .settings-action-row,
 html[data-theme="dark"] .ctx-quick-tile,
 html[data-theme="dark"] .ctx-group,
 html[data-theme="dark"] .ctx-cancel-btn,
@@ -965,6 +966,15 @@ svg { display: block; flex-shrink: 0; }
   cursor: grabbing;
 }
 
+.item-card {
+  scroll-margin: 16px;
+}
+
+.item-card.is-kb-focused:not(.is-selected) {
+  border: 1.5px solid rgba(252, 132, 36, 0.65);
+  box-shadow: 0 0 0 3px rgba(252, 132, 36, 0.14);
+}
+
 .item-card.is-selected {
   border: 1.5px solid var(--accent);
   background: rgba(252, 132, 36, 0.08);
@@ -1883,6 +1893,126 @@ html[data-theme="dark"] .selection-bar {
   background: var(--accent-soft);
   color: #e86f0c;
   border-color: rgba(252, 132, 36, 0.38);
+}
+
+.settings-action-row {
+  width: 100%;
+  background: var(--surface-2);
+  border: 0.5px solid var(--border);
+  color: var(--text);
+  border-radius: 14px;
+  padding: 11px 13px;
+  font-size: 13px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  transition: background 0.15s ease, transform 0.14s var(--spring);
+}
+
+.settings-action-row:hover {
+  background: rgba(118, 118, 128, 0.16);
+}
+
+.settings-action-row:active {
+  transform: scale(0.98);
+}
+
+.settings-action-left,
+.settings-action-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.settings-action-left svg {
+  width: 17px;
+  height: 17px;
+  color: var(--accent);
+}
+
+.settings-action-right svg {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+
+.kbd-chip,
+.kbd-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 7px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--surface-solid);
+  border: 0.5px solid var(--border-strong);
+  box-shadow: 0 1px 0 var(--border-strong);
+}
+
+.shortcuts-sheet {
+  max-width: 520px;
+}
+
+.shortcuts-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-height: 70vh;
+  overflow-y: auto;
+}
+
+.shortcuts-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.shortcuts-group-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 0 2px;
+}
+
+.shortcut-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 11px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 0.5px solid var(--border);
+}
+
+.shortcut-desc {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.shortcut-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.kbd-sep {
+  font-size: 11px;
+  color: var(--muted);
+  margin: 0 2px;
 }
 
 .settings-notif-head {

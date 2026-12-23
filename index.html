@@ -461,6 +461,71 @@
             </button>
           </div>
         </div>
+
+        <div class="settings-section">
+          <div class="settings-label">Keyboard Shortcuts</div>
+          <button type="button" id="btnOpenShortcuts" class="settings-action-row">
+            <span class="settings-action-left">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="6" y1="9" x2="6.01" y2="9"/><line x1="10" y1="9" x2="10.01" y2="9"/><line x1="14" y1="9" x2="14.01" y2="9"/><line x1="18" y1="9" x2="18.01" y2="9"/><line x1="6" y1="13" x2="6.01" y2="13"/><line x1="10" y1="13" x2="14" y2="13"/><line x1="18" y1="13" x2="18.01" y2="13"/></svg>
+              <span>Keyboard Shortcuts</span>
+            </span>
+            <span class="settings-action-right">
+              <kbd class="kbd-chip">?</kbd>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+            </span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Keyboard Shortcuts iOS Sheet -->
+  <div id="shortcutsModal" class="modal-backdrop hidden">
+    <div class="modal-card ios-sheet shortcuts-sheet">
+      <div class="sheet-handle"></div>
+      <div class="modal-head">
+        <h3>Keyboard Shortcuts</h3>
+        <button type="button" class="ios-icon-btn sm" data-close="shortcutsModal" aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="modal-body shortcuts-body">
+        <div class="shortcuts-group">
+          <div class="shortcuts-group-title">Navigation</div>
+          <div class="shortcut-row"><span class="shortcut-desc">Move between items</span><span class="shortcut-keys"><kbd class="kbd-key">↑</kbd><kbd class="kbd-key">↓</kbd><kbd class="kbd-key">←</kbd><kbd class="kbd-key">→</kbd></span></div>
+          <div class="shortcut-row"><span class="shortcut-desc">Jump to first / last item</span><span class="shortcut-keys"><kbd class="kbd-key">Home</kbd><kbd class="kbd-key">End</kbd></span></div>
+          <div class="shortcut-row"><span class="shortcut-desc">Open folder / preview file</span><span class="shortcut-keys"><kbd class="kbd-key">Enter</kbd></span></div>
+          <div class="shortcut-row"><span class="shortcut-desc">Quick preview / details</span><span class="shortcut-keys"><kbd class="kbd-key">Space</kbd></span></div>
+          <div class="shortcut-row"><span class="shortcut-desc">Go to parent folder</span><span class="shortcut-keys"><kbd class="kbd-key">Backspace</kbd></span></div>
+          <div class="shortcut-row"><span class="shortcut-desc">Focus search</span><span class="shortcut-keys"><kbd class="kbd-key">/</kbd><span class="kbd-sep">or</span><kbd class="kbd-key">Ctrl</kbd><kbd class="kbd-key">F</kbd></span></div>
+        </div>
+
+        <div class="shortcuts-group">
+          <div class="shortcuts-group-title">Selection &amp; View</div>
+          <div class="shortcut-row"><span class="shortcut-desc">Select all items</span><span class="shortcut-keys"><kbd class="kbd-key">Ctrl</kbd><kbd class="kbd-key">A</kbd></span></div>
+          <div class="shortcut-row"><span class="shortcut-desc">Extend selection</span><span class="shortcut-keys"><kbd class="kbd-key">Shift</kbd><kbd class="kbd-key">↑↓←→</kbd></span></div>
+          <div class="shortcut-row"><span class="shortcut-desc">Clear selection / close</span><span class="shortcut-keys"><kbd class="kbd-key">Esc</kbd></span></div>
+          <div class="shortcut-row"><span class="shortcut-desc">Toggle Grid / List view</span><span class="shortcut-keys"><kbd class="kbd-key">V</kbd></span></div>
+          <div class="shortcut-row"><span class="shortcut-desc">Sync with Cloud</span><span class="shortcut-keys"><kbd class="kbd-key">R</kbd></span></div>
+        </div>
+
+        <div class="shortcuts-group">
+          <div class="shortcuts-group-title">Files &amp; Folders</div>
+          <div class="shortcut-row"><span class="shortcut-desc">New folder</span><span class="shortcut-keys"><kbd class="kbd-key">Shift</kbd><kbd class="kbd-key">N</kbd></span></div>
+          <div class="shortcut-row"><span class="shortcut-desc">Upload files</span><span class="shortcut-keys"><kbd class="kbd-key">Shift</kbd><kbd class="kbd-key">U</kbd></span></div>
+          <div class="shortcut-row"><span class="shortcut-desc">Rename selected item</span><span class="shortcut-keys"><kbd class="kbd-key">F2</kbd></span></div>
+          <div class="shortcut-row"><span class="shortcut-desc">Download selected file</span><span class="shortcut-keys"><kbd class="kbd-key">Shift</kbd><kbd class="kbd-key">D</kbd></span></div>
+          <div class="shortcut-row"><span class="shortcut-desc">Star / unstar file</span><span class="shortcut-keys"><kbd class="kbd-key">S</kbd></span></div>
+          <div class="shortcut-row"><span class="shortcut-desc">Item details</span><span class="shortcut-keys"><kbd class="kbd-key">I</kbd></span></div>
+          <div class="shortcut-row"><span class="shortcut-desc">Move to Trash / Delete</span><span class="shortcut-keys"><kbd class="kbd-key">Del</kbd></span></div>
+        </div>
+
+        <div class="shortcuts-group">
+          <div class="shortcuts-group-title">File Viewer</div>
+          <div class="shortcut-row"><span class="shortcut-desc">Previous / Next file</span><span class="shortcut-keys"><kbd class="kbd-key">←</kbd><kbd class="kbd-key">→</kbd></span></div>
+          <div class="shortcut-row"><span class="shortcut-desc">Download file</span><span class="shortcut-keys"><kbd class="kbd-key">Ctrl</kbd><kbd class="kbd-key">S</kbd></span></div>
+          <div class="shortcut-row"><span class="shortcut-desc">Close viewer</span><span class="shortcut-keys"><kbd class="kbd-key">Esc</kbd></span></div>
+        </div>
       </div>
     </div>
   </div>

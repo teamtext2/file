@@ -115,6 +115,8 @@
     shareMode: null,
     selectedKeys: new Set(),
     selectMode: false,
+    focusedKey: null,
+    anchorKey: null,
   };
   const thumbCache = new Map();
   const thumbInFlight = new Set();
@@ -1184,8 +1186,10 @@
   function clearSelection() {
     state.selectMode = false;
     state.selectedKeys.clear();
-    document.querySelectorAll('.item-card.is-selected').forEach((el) => {
-      el.classList.remove('is-selected');
+    state.focusedKey = null;
+    state.anchorKey = null;
+    document.querySelectorAll('.item-card.is-selected, .item-card.is-kb-focused').forEach((el) => {
+      el.classList.remove('is-selected', 'is-kb-focused');
       el.querySelector('.item-select-check')?.remove();
     });
     updateSelectionBar();
@@ -2651,6 +2655,14 @@
       $('settingsModal').classList.remove('hidden');
     };
 
+    if ($('btnOpenShortcuts')) {
+      $('btnOpenShortcuts').onclick = (e) => {
+        e.stopPropagation();
+        $('settingsModal').classList.add('hidden');
+        $('shortcutsModal')?.classList.remove('hidden');
+      };
+    }
+
     $('themeSeg').onclick = (e) => {
       const btn = e.target.closest('[data-theme-val]');
       if (btn) applyTheme(btn.dataset.themeVal);
@@ -3357,6 +3369,9 @@
         $('btnViewerPrev')?.click();
       } else if (e.key === 'ArrowRight') {
         $('btnViewerNext')?.click();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        $('btnViewerDownload')?.click();
       }
     });
 
@@ -3439,10 +3454,367 @@
       if (e.target && e.target.tagName === 'IMG') e.preventDefault();
     });
 
+    const getOrderedCards = () => Array.from(document.querySelectorAll('#itemsContainer .item-card[data-drag-id]'));
+
+    const getCardKey = (card) => (card ? `${card.dataset.dragType}:${card.dataset.dragId}` : null);
+
+    const syncKeyboardSelectionDom = () => {
+      document.querySelectorAll('#itemsContainer .item-card[data-drag-id]').forEach((el) => {
+        const key = getCardKey(el);
+        const selected = state.selectedKeys.has(key);
+        const focused = state.focusedKey === key;
+        el.classList.toggle('is-selected', selected);
+        el.classList.toggle('is-kb-focused', focused);
+        let badge = el.querySelector('.item-select-check');
+        if (selected && !badge) {
+          badge = document.createElement('span');
+          badge.className = 'item-select-check';
+          badge.textContent = '✓';
+          el.prepend(badge);
+        } else if (!selected && badge) {
+          badge.remove();
+        }
+      });
+      updateSelectionBar();
+    };
+
+    const getGridColumnCount = (cards) => {
+      if (state.viewMode === 'list' || cards.length <= 1) return 1;
+      const firstTop = cards[0].offsetTop;
+      let cols = 0;
+      for (const c of cards) {
+        if (Math.abs(c.offsetTop - firstTop) <= 4) cols++;
+        else break;
+      }
+      return Math.max(1, cols);
+    };
+
+    const focusAndSelectIndex = (cards, nextIdx, extend = false) => {
+      if (!cards.length) return;
+      const clamped = Math.max(0, Math.min(cards.length - 1, nextIdx));
+      const targetCard = cards[clamped];
+      const targetKey = getCardKey(targetCard);
+      state.focusedKey = targetKey;
+
+      if (extend) {
+        if (!state.anchorKey) state.anchorKey = targetKey;
+        const anchorIdx = Math.max(0, cards.findIndex((c) => getCardKey(c) === state.anchorKey));
+        const lo = Math.min(anchorIdx, clamped);
+        const hi = Math.max(anchorIdx, clamped);
+        state.selectedKeys.clear();
+        for (let i = lo; i <= hi; i++) {
+          const k = getCardKey(cards[i]);
+          if (k) state.selectedKeys.add(k);
+        }
+        state.selectMode = state.selectedKeys.size > 0;
+      } else {
+        state.anchorKey = targetKey;
+        state.selectedKeys.clear();
+        state.selectedKeys.add(targetKey);
+        state.selectMode = false;
+      }
+
+      syncKeyboardSelectionDom();
+      targetCard.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    };
+
+    const resolveSingleTarget = () => {
+      let key = null;
+      if (state.selectedKeys.size === 1) {
+        key = Array.from(state.selectedKeys)[0];
+      } else if (state.selectedKeys.size === 0 && state.focusedKey) {
+        key = state.focusedKey;
+      }
+      if (!key) return null;
+      const idx = key.indexOf(':');
+      if (idx === -1) return null;
+      return { type: key.slice(0, idx), id: key.slice(idx + 1) };
+    };
+
+    const goUpParentFolder = () => {
+      if (state.view !== 'all' || state.searchQuery) return false;
+      if (state.shareMode) {
+        if (state.breadcrumbs.length > 1) {
+          const parent = state.breadcrumbs[state.breadcrumbs.length - 2];
+          if (parent?.id) loadSharedFolder(parent.id);
+          return true;
+        }
+        return false;
+      }
+      if (!state.folderId && state.breadcrumbs.length === 0) return false;
+      const parentId = state.breadcrumbs.length > 1 ? state.breadcrumbs[state.breadcrumbs.length - 2].id : null;
+      state.folderId = parentId || null;
+      syncInternalUrl(state.folderId, null, true);
+      loadItems().catch((err) => showToast(err.message));
+      return true;
+    };
+
+    const deleteSelectedWithKeyboard = async () => {
+      if (state.shareMode) return;
+      const keys = state.selectedKeys.size > 0
+        ? Array.from(state.selectedKeys)
+        : (state.focusedKey ? [state.focusedKey] : []);
+      if (!keys.length) return;
+
+      if (keys.length === 1) {
+        const idx = keys[0].indexOf(':');
+        const type = keys[0].slice(0, idx);
+        const id = keys[0].slice(idx + 1);
+        const act = state.view === 'trash'
+          ? (type === 'folder' ? 'purge-folder' : 'purge-file')
+          : (type === 'folder' ? 'trash-folder' : 'trash-file');
+        await runItemAction(act, id);
+        clearSelection();
+        return;
+      }
+
+      const items = keys.map((k) => {
+        const idx = k.indexOf(':');
+        return { type: k.slice(0, idx), id: k.slice(idx + 1) };
+      });
+      if (state.view === 'trash') {
+        const ok = await openActionDialog({
+          title: 'Delete Permanently',
+          message: `Permanently delete ${items.length} selected item(s) from D1 & R2?`,
+          confirmText: 'Delete',
+          danger: true,
+        });
+        if (!ok) return;
+        const removeSet = new Set(keys);
+        state.folders = state.folders.filter((f) => !removeSet.has(`folder:${f.id}`));
+        state.files = state.files.filter((f) => !removeSet.has(`file:${f.id}`));
+        clearSelection();
+        renderItems();
+        showToast(`Deleted ${items.length} item(s)`);
+        runWithConcurrency(items, 5, (it) =>
+          apiFetch(`/api/${it.type === 'folder' ? 'folders' : 'files'}/${encodeURIComponent(it.id)}`, { method: 'DELETE' })
+        ).then(() => {
+          clearIdbCache().catch(() => {});
+          return loadProfile().catch(() => {});
+        }).catch((err) => {
+          showToast(`Delete failed: ${err.message}`);
+          loadItems(true).catch(() => {});
+        });
+      } else {
+        const removeSet = new Set(keys);
+        state.folders = state.folders.filter((f) => !removeSet.has(`folder:${f.id}`));
+        state.files = state.files.filter((f) => !removeSet.has(`file:${f.id}`));
+        clearSelection();
+        renderItems();
+        showToast(`Moved ${items.length} item(s) to Trash`);
+        runWithConcurrency(items, 5, (it) =>
+          apiFetch(`/api/${it.type === 'folder' ? 'folders' : 'files'}/${encodeURIComponent(it.id)}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ isTrashed: true }),
+          })
+        ).then(() => {
+          clearIdbCache().catch(() => {});
+          return loadProfile().catch(() => {});
+        }).catch((err) => {
+          showToast(err.message);
+          loadItems(true).catch(() => {});
+        });
+      }
+    };
+
     document.addEventListener('keydown', (e) => {
-      if (isEditable(e.target)) return;
-      if ((e.ctrlKey || e.metaKey) && ['c', 'x', 'u', 's', 'a'].includes(e.key.toLowerCase())) {
+      if (!$('fileViewerPage')?.classList.contains('hidden')) return;
+
+      const openModals = Array.from(document.querySelectorAll('.modal-backdrop:not(.hidden)'));
+      if (openModals.length > 0) {
+        if (e.key === 'Escape') {
+          const topModal = openModals[openModals.length - 1];
+          if (topModal.id !== 'actionDialogModal') {
+            closeModalById(topModal.id);
+          }
+        }
+        return;
+      }
+
+      if (isEditable(e.target)) {
+        if (e.target.id === 'searchInput' && e.key === 'Escape') {
+          e.preventDefault();
+          if ($('searchInput').value) {
+            $('btnClearSearch')?.click();
+          } else {
+            e.target.blur();
+          }
+        }
+        return;
+      }
+
+      const mod = e.ctrlKey || e.metaKey;
+      const keyLower = e.key.toLowerCase();
+
+      if (mod && ['c', 'x', 'u', 's'].includes(keyLower)) {
         e.preventDefault();
+        return;
+      }
+
+      if (e.key === '?' || (mod && keyLower === '/')) {
+        e.preventDefault();
+        $('shortcutsModal')?.classList.remove('hidden');
+        return;
+      }
+
+      if ((mod && keyLower === 'f') || (!mod && !e.shiftKey && !e.altKey && e.key === '/')) {
+        e.preventDefault();
+        const searchEl = $('searchInput');
+        if (searchEl) {
+          searchEl.focus();
+          searchEl.select();
+        }
+        return;
+      }
+
+      if (mod && keyLower === 'a') {
+        e.preventDefault();
+        const cards = getOrderedCards();
+        if (!cards.length) return;
+        state.selectMode = true;
+        cards.forEach((c) => {
+          const k = getCardKey(c);
+          if (k) state.selectedKeys.add(k);
+        });
+        syncKeyboardSelectionDom();
+        return;
+      }
+
+      if (e.key === 'Escape') {
+        if (!$('itemContextMenu')?.classList.contains('hidden')) {
+          closeItemContextMenu();
+          return;
+        }
+        if (!$('newDropdown')?.classList.contains('hidden')) {
+          $('newDropdown').classList.add('hidden');
+          return;
+        }
+        if (state.selectedKeys.size > 0 || state.selectMode || state.focusedKey) {
+          clearSelection();
+        }
+        return;
+      }
+
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        if (e.altKey && e.key === 'ArrowLeft') {
+          e.preventDefault();
+          goUpParentFolder();
+          return;
+        }
+        const cards = getOrderedCards();
+        if (!cards.length) return;
+        e.preventDefault();
+        const cols = getGridColumnCount(cards);
+        const curKey = state.focusedKey || (state.selectedKeys.size === 1 ? Array.from(state.selectedKeys)[0] : null);
+        const curIdx = curKey ? cards.findIndex((c) => getCardKey(c) === curKey) : -1;
+        let nextIdx = 0;
+        if (curIdx === -1) {
+          nextIdx = (e.key === 'ArrowUp' || e.key === 'ArrowLeft') ? cards.length - 1 : 0;
+        } else if (e.key === 'ArrowRight') {
+          nextIdx = curIdx + 1;
+        } else if (e.key === 'ArrowLeft') {
+          nextIdx = curIdx - 1;
+        } else if (e.key === 'ArrowDown') {
+          nextIdx = curIdx + cols;
+        } else if (e.key === 'ArrowUp') {
+          nextIdx = curIdx - cols;
+        }
+        focusAndSelectIndex(cards, nextIdx, e.shiftKey);
+        return;
+      }
+
+      if (e.key === 'Home' || e.key === 'End') {
+        const cards = getOrderedCards();
+        if (!cards.length) return;
+        e.preventDefault();
+        focusAndSelectIndex(cards, e.key === 'Home' ? 0 : cards.length - 1, e.shiftKey);
+        return;
+      }
+
+      if (e.key === 'Enter' && !mod) {
+        const target = resolveSingleTarget();
+        if (!target) return;
+        e.preventDefault();
+        if (e.altKey) {
+          runItemAction(target.type === 'folder' ? 'info-folder' : 'info-file', target.id);
+        } else {
+          runItemAction(target.type === 'folder' ? 'open-folder' : 'preview-file', target.id);
+        }
+        return;
+      }
+
+      if (e.key === ' ' && !mod && !e.shiftKey && !e.altKey) {
+        const target = resolveSingleTarget();
+        if (!target) return;
+        e.preventDefault();
+        runItemAction(target.type === 'folder' ? 'info-folder' : 'preview-file', target.id);
+        return;
+      }
+
+      if (e.key === 'Backspace' && !mod) {
+        if (goUpParentFolder()) e.preventDefault();
+        return;
+      }
+
+      if (e.key === 'F2' && !mod) {
+        if (state.shareMode || state.view === 'trash') return;
+        const target = resolveSingleTarget();
+        if (!target) return;
+        e.preventDefault();
+        runItemAction(target.type === 'folder' ? 'rename-folder' : 'rename-file', target.id);
+        return;
+      }
+
+      if (e.key === 'Delete' && !mod) {
+        e.preventDefault();
+        deleteSelectedWithKeyboard().catch((err) => showToast(err.message));
+        return;
+      }
+
+      if (e.shiftKey && !mod && !e.altKey && keyLower === 'n') {
+        if (state.shareMode || state.view !== 'all') return;
+        e.preventDefault();
+        createFolder().catch((err) => showToast(err.message));
+        return;
+      }
+
+      if (e.shiftKey && !mod && !e.altKey && keyLower === 'u') {
+        if (state.shareMode || state.view !== 'all') return;
+        e.preventDefault();
+        $('fileInput')?.click();
+        return;
+      }
+
+      if ((mod || e.shiftKey) && !e.altKey && keyLower === 'd') {
+        const target = resolveSingleTarget();
+        if (!target || target.type !== 'file') return;
+        e.preventDefault();
+        runItemAction('download-file', target.id);
+        return;
+      }
+
+      if (!mod && !e.shiftKey && !e.altKey) {
+        if (keyLower === 'v') {
+          e.preventDefault();
+          if (state.viewMode === 'grid') $('btnViewList')?.click();
+          else $('btnViewGrid')?.click();
+        } else if (keyLower === 'r') {
+          e.preventDefault();
+          loadItems(true).catch((err) => showToast(err.message));
+        } else if (keyLower === 's' && !state.shareMode) {
+          const target = resolveSingleTarget();
+          if (target && target.type === 'file') {
+            e.preventDefault();
+            runItemAction('star-file', target.id);
+          }
+        } else if (keyLower === 'i') {
+          const target = resolveSingleTarget();
+          if (target) {
+            e.preventDefault();
+            runItemAction(target.type === 'folder' ? 'info-folder' : 'info-file', target.id);
+          }
+        }
       }
     });
 
