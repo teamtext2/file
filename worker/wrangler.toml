@@ -11,6 +11,11 @@ binding = "DB"
 database_name = "spac2file"
 database_id = "4dbdae0d-2ad0-4b2b-8494-f66c2e2fd23b"
 
+[[d1_databases]]
+binding = "PHOTOS_DB"
+database_name = "spac2photos"
+database_id = "6f20251d-88fb-4d26-9cf3-dd84bf50afad"
+
 [[r2_buckets]]
 binding = "FILE_BUCKET"
 bucket_name = "spac2file"

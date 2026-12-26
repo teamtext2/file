@@ -14,12 +14,12 @@ const DEFAULT_SHARE_TTL_SEC = 10800; // 3 hours
 const DEFAULT_MAX_FILE_BYTES = 5368709120; // 5 GB (R2 single-PUT max)
 const DEFAULT_FREE_QUOTA_BYTES = 1073741824; // 1 GB free per user
 
-let schemaInitPromise = null;
+let schemaReady = false;
 
 async function ensureSchema(env) {
   if (!env.DB) throw new Error("Missing D1 binding `DB`");
-  if (!schemaInitPromise) {
-    schemaInitPromise = env.DB.batch([
+  if (schemaReady) return;
+  await env.DB.batch([
       env.DB.prepare(`CREATE TABLE IF NOT EXISTS file_user_keys (
         user_id INTEGER PRIMARY KEY,
         key_salt TEXT NOT NULL,
@@ -98,13 +98,8 @@ async function ensureSchema(env) {
           env.DB.prepare("ALTER TABLE file_items ADD COLUMN thumb_dek_iv TEXT DEFAULT NULL").run(),
           env.DB.prepare("ALTER TABLE file_items ADD COLUMN thumb_iv TEXT DEFAULT NULL").run(),
         ])
-      )
-      .catch((err) => {
-      schemaInitPromise = null;
-      throw err;
-    });
-  }
-  return schemaInitPromise;
+      );
+  schemaReady = true;
 }
 
 function getCorsHeaders(request) {
@@ -336,7 +331,7 @@ async function authenticateUser(request, env, url) {
 }
 
 const userQuotaCache = new Map();
-const QUOTA_CACHE_TTL_MS = 60_000;
+const QUOTA_CACHE_TTL_MS = 30_000;
 
 async function getUserUsedBytes(env, userId) {
   const now = Date.now();
@@ -344,12 +339,13 @@ async function getUserUsedBytes(env, userId) {
   if (cached && cached.expiresAt > now) {
     return cached.usedBytes;
   }
-  const row = await env.DB.prepare(
-    "SELECT COALESCE(SUM(size_bytes), 0) AS usedBytes FROM file_items WHERE user_id = ?"
-  )
-    .bind(userId)
-    .first();
-  const usedBytes = Number(row?.usedBytes || 0);
+  const [fRow, pRow] = await Promise.all([
+    env.DB.prepare("SELECT COALESCE(SUM(size_bytes), 0) AS usedBytes FROM file_items WHERE user_id = ?").bind(userId).first().catch(() => null),
+    env.PHOTOS_DB
+      ? env.PHOTOS_DB.prepare("SELECT COALESCE(SUM(size_bytes), 0) AS usedBytes FROM photo_items WHERE user_id = ?").bind(userId).first().catch(() => null)
+      : Promise.resolve(null),
+  ]);
+  const usedBytes = Number(fRow?.usedBytes || 0) + Number(pRow?.usedBytes || 0);
   if (userQuotaCache.size > 500) userQuotaCache.clear();
   userQuotaCache.set(userId, { usedBytes, expiresAt: now + QUOTA_CACHE_TTL_MS });
   return usedBytes;
@@ -1247,35 +1243,39 @@ export default {
           }
         }
 
-        const usage = await env.DB.prepare(
-          `SELECT
-            COALESCE(SUM(CASE WHEN is_trashed = 0 THEN size_bytes ELSE 0 END), 0) AS usedBytes,
-            COALESCE(SUM(CASE WHEN is_trashed = 1 THEN size_bytes ELSE 0 END), 0) AS trashedBytes,
-            COALESCE(SUM(CASE WHEN is_trashed = 0 THEN 1 ELSE 0 END), 0) AS fileCount,
-            COALESCE(SUM(CASE WHEN is_trashed = 1 THEN 1 ELSE 0 END), 0) AS trashedCount
-           FROM file_items WHERE user_id = ?`
-        )
-          .bind(uid)
-          .first();
-        const unread = await env.DB.prepare(
-          "SELECT COUNT(*) AS cnt FROM file_notifications WHERE user_id = ? AND is_read = 0"
-        )
-          .bind(uid)
-          .first();
+        const [usage, photoUsage, unread] = await Promise.all([
+          env.DB.prepare(
+            `SELECT
+              COALESCE(SUM(CASE WHEN is_trashed = 0 THEN size_bytes ELSE 0 END), 0) AS usedBytes,
+              COALESCE(SUM(CASE WHEN is_trashed = 1 THEN size_bytes ELSE 0 END), 0) AS trashedBytes,
+              COALESCE(SUM(CASE WHEN is_trashed = 0 THEN 1 ELSE 0 END), 0) AS fileCount,
+              COALESCE(SUM(CASE WHEN is_trashed = 1 THEN 1 ELSE 0 END), 0) AS trashedCount
+             FROM file_items WHERE user_id = ?`
+          ).bind(uid).first(),
+          env.PHOTOS_DB
+            ? env.PHOTOS_DB.prepare("SELECT COALESCE(SUM(size_bytes), 0) AS photoBytes FROM photo_items WHERE user_id = ?").bind(uid).first().catch(() => null)
+            : Promise.resolve(null),
+          env.DB.prepare("SELECT COUNT(*) AS cnt FROM file_notifications WHERE user_id = ? AND is_read = 0").bind(uid).first(),
+        ]);
 
         const quotaBytes = Number(env.FREE_QUOTA_BYTES || DEFAULT_FREE_QUOTA_BYTES);
         const activeBytes = Number(usage?.usedBytes || 0);
         const trashedBytes = Number(usage?.trashedBytes || 0);
+        const photoBytes = Number(photoUsage?.photoBytes || 0);
+        const totalBytes = activeBytes + trashedBytes + photoBytes;
         return jsonRes(request, {
           ok: true,
           user: profileUser,
           storage: {
-            usedBytes: activeBytes,
+            usedBytes: totalBytes,
+            fileBytes: activeBytes + trashedBytes,
+            photoBytes,
             trashedBytes,
-            totalBytes: activeBytes + trashedBytes,
+            totalBytes,
             quotaBytes,
             fileCount: Number(usage?.fileCount || 0),
             trashedCount: Number(usage?.trashedCount || 0),
+            sharedEcosystemQuota: Boolean(env.PHOTOS_DB),
           },
           unreadNotifications: Number(unread?.cnt || 0),
         });

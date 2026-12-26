@@ -521,11 +521,16 @@
         }
       }
       const usedBytes = Number(data.storage?.usedBytes || 0);
+      const fileBytes = Number(data.storage?.fileBytes || usedBytes);
+      const photoBytes = Number(data.storage?.photoBytes || 0);
       const trashedBytes = Number(data.storage?.trashedBytes || 0);
       const quotaBytes = Number(data.storage?.quotaBytes || 1073741824);
       const activeFiles = Number(data.storage?.fileCount || 0);
       const trashedFiles = Number(data.storage?.trashedCount || 0);
-      if ($('storageText')) $('storageText').textContent = `${formatBytes(usedBytes)} / ${formatBytes(quotaBytes)}`;
+      if ($('storageText')) {
+        $('storageText').textContent = `${formatBytes(usedBytes)} / ${formatBytes(quotaBytes)}`;
+        $('storageText').title = `File: ${formatBytes(fileBytes)} • Photos: ${formatBytes(photoBytes)}`;
+      }
       if ($('fileCountText')) {
         $('fileCountText').textContent = trashedFiles > 0
           ? `${activeFiles} files • ${trashedFiles} in Trash (${formatBytes(trashedBytes)})`
